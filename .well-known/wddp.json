@@ -15,14 +15,18 @@
     "version": "0.1.0",
     "min_compatible": "0.1.0"
   },
-  "generated_at": "2026-12-16T18:53:18.643Z",
-  "generated_at_unix": 1797447198,
-  "revision": "ddb78ecebbd0f341afa4080af43134e2",
+  "generated_at": "2026-12-16T20:41:45.273Z",
+  "generated_at_unix": 1797453705,
+  "revision": "4ed139b2299da67b44bac71c70303689",
   "capabilities": {
     "catalog": {
       "enabled": true,
       "total_items": 15,
       "batch_size": 100
+    },
+    "navigation": {
+      "enabled": true,
+      "home_fragment": true
     },
     "search": {
       "enabled": false
@@ -35,10 +39,6 @@
     "incremental": {
       "enabled": true,
       "strategy": "client-side"
-    },
-    "navigation": {
-      "enabled": true,
-      "home_fragment": true
     }
   },
   "endpoints": {

@@ -19,6 +19,44 @@ import {
   stripLiveServerInjection
 } from './site-pwa.js';
 
+// Hosting changes the archive layout only. Public URLs and revisions always
+// belong to the publication address, including any subdirectory.
+export function publicationTarget(meta) {
+  const address = publicationBase(meta);
+  const host = address ? new URL(address).hostname : '';
+  const suggested = host.endsWith('.github.io') ? 'github' :
+    host.endsWith('.gitlab.io') ? 'gitlab' : 'static';
+  return { address, suggested };
+}
+
+// Match the working Pages deployment. Keep the pipeline outside public/.
+const GITLAB_PAGES = `deploy-pages:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - test -f public/index.html
+    - test -f public/wddp.json
+    - test -f public/wddp/catalog.json
+    - test ! -f public/webby-project.json
+  pages: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'`;
+
+function siteFolder(zip, name, target) {
+  switch (target) {
+    case 'github':
+      zip.file('.nojekyll', '');
+      return zip;
+    case 'gitlab':
+      zip.file('.gitlab-ci.yml', GITLAB_PAGES);
+      return zip.folder('public');
+    case 'static':
+      return zip.folder(name);
+    default:
+      throw new Error('اختر صيغة نشر معروفة.');
+  }
+}
+
 // Compare only the public ZIPs selected by the owner. Never write old or
 // hidden paths into the exported site. Do not decompress media to list files.
 async function publicationIndex(file) {
@@ -41,7 +79,12 @@ async function publicationIndex(file) {
   }
   const paths = new Set();
   for (const entry of Object.values(zip.files)) {
-    if (entry.dir || !entry.name.startsWith(prefix)) continue;
+    if (entry.dir) continue;
+    if (entry.name === 'webby-project.json' ||
+        (prefix !== 'media/' && entry.name.startsWith('media/'))) {
+      throw new Error('تحتوي الحزمة على ملفات المشروع الخاصة. استخدم تصدير النشر فقط.');
+    }
+    if (!entry.name.startsWith(prefix)) continue;
     const path = entry.name.slice(prefix.length);
     if ((entry.unsafeOriginalName && entry.unsafeOriginalName !== entry.name) ||
         /[\u0000-\u001f\\]/.test(path) || path.startsWith('/')) {
@@ -50,7 +93,8 @@ async function publicationIndex(file) {
     if (path === 'webby-project.json' || path.startsWith('media/')) {
       throw new Error('تحتوي الحزمة على ملفات المشروع الخاصة. تحقّق من أنها غير متاحة على الاستضافة.');
     }
-    paths.add(path);
+    // Compare visitor-facing paths across all three layouts.
+    if (path !== '.nojekyll') paths.add(path);
   }
   let address = '';
   try {
@@ -75,7 +119,7 @@ export async function comparePublications(previous, next) {
   };
 }
 
-export async function exportAsZip(project, onProgress) {
+export async function exportAsZip(project, onProgress, target = publicationTarget(project.meta).suggested) {
   if (!window.JSZip) {
     throw new Error('JSZip لم يتم تحميله.');
   }
@@ -93,11 +137,11 @@ export async function exportAsZip(project, onProgress) {
   const zip = new window.JSZip();
 
   const safeName =
-    (project.meta?.name || 'website')
+    (project.meta?.name || 'website').trim()
       .replace(/[^\p{L}\p{N}_-]+/gu, '_')
       .slice(0, 40) || 'website';
 
-  const root = zip.folder(safeName);
+  const root = siteFolder(zip, safeName, target);
 
   // ===== 1) thumbnails =====
   // ملفات الإصدارات العامة لا تحتوي على فهرس المشروع الخاص أو وسائطه غير المنشورة.
@@ -227,7 +271,8 @@ export async function exportAsZip(project, onProgress) {
   // ===== 10) توليد ZIP =====
   notify('جاري ضغط الملف...', total, total);
   const blob = await zip.generateAsync({ type: 'blob' });
-  downloadBlob(blob, `${safeName}.zip`);
+  const suffix = target === 'static' ? '' : '-' + target + '-pages';
+  downloadBlob(blob, `${safeName}${suffix}.zip`);
   await publication.remember();
 
   notify('تم!', total, total);

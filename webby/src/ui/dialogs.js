@@ -231,6 +231,66 @@ export function showSyncDialog({ summary, onExport, onImport }) {
     });
   });
 }
+
+export function choosePublicationTarget({ address, suggested }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal export-target';
+    dialog.dir = 'rtl';
+    dialog.setAttribute('aria-labelledby', 'export-target-title');
+    dialog.innerHTML = `
+      <form method="dialog">
+        <h2 id="export-target-title">أين ستنشر موقعك؟</h2>
+        <p class="export-address" dir="ltr"></p>
+        <label>
+          <input type="radio" name="hosting" value="github">
+          <span><strong dir="ltr">GitHub Pages</strong>
+            <small>ملفات الموقع مع <bdi dir="ltr">.nojekyll</bdi> في جذر المستودع.</small></span>
+        </label>
+        <label>
+          <input type="radio" name="hosting" value="gitlab">
+          <span><strong dir="ltr">GitLab Pages</strong>
+            <small>مجلد <bdi dir="ltr">public/</bdi> وملف <bdi dir="ltr">.gitlab-ci.yml</bdi> للنشر من فرع <bdi>main</bdi>.</small></span>
+        </label>
+        <label>
+          <input type="radio" name="hosting" value="static">
+          <span><strong>استضافة عامة</strong>
+            <small>مجلد باسم الموقع. ارفع محتوياته إلى مسار النشر.</small></span>
+        </label>
+        <p class="export-hint" role="status"></p>
+        <div class="modal-actions">
+          <button type="button" class="cancel">إلغاء</button>
+          <button type="submit" value="download" class="ok">تنزيل ZIP</button>
+        </div>
+      </form>
+    `;
+    const link = dialog.querySelector('.export-address');
+    link.textContent = address;
+    link.hidden = !address;
+    const options = dialog.querySelector('form').elements.namedItem('hosting');
+    options.value = suggested;
+    const updateHint = () => {
+      const mismatch = suggested !== 'static' && options.value !== suggested;
+      dialog.querySelector('.export-hint').textContent = !address
+        ? 'لم يُحدّد رابط صالح للموقع. أضفه في الإعدادات قبل النشر.'
+        : mismatch ? 'اخترت استضافة مختلفة عن الرابط أعلاه. تغيير الحزمة لا يغيّر رابط الموقع.'
+        : options.value === 'gitlab' ? 'راجع ملف النشر قبل استبداله إذا كان لديك إعداد مخصّص.'
+        : 'سيُنزَّل الملف على جهازك لتقوم برفعه بنفسك.';
+    };
+    updateHint();
+    dialog.addEventListener('change', updateHint);
+    dialog.querySelector('.cancel').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      const choice = dialog.returnValue === 'download' ? options.value : null;
+      dialog.remove();
+      resolve(choice);
+    }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    dialog.querySelector('input:checked').focus();
+  });
+}
+
 /* ============ GitLab Deploy Guide ============ */
 
 export function showGitLabGuide({ username, project }) {
@@ -243,16 +303,13 @@ export function showGitLabGuide({ username, project }) {
       return;
     }
 
+    const repo = user.split('/').map(encodeURIComponent).join('/') + '/' + encodeURIComponent(proj);
     const urls = {
       newProject: 'https://gitlab.com/projects/new',
-      projectHome: `https://gitlab.com/${user}/${proj}`,
-      pagesSettings: `https://gitlab.com/${user}/${proj}/-/deploy/pages`,
-      pagesSettingsOld: `https://gitlab.com/${user}/${proj}/-/pages`,
-      webIde: `https://gitlab.com/-/ide/project/${user}/${proj}/edit/main/-/`,
-      filesTree: `https://gitlab.com/${user}/${proj}/-/tree/main`,
-      liveUrl: proj === `${user}.gitlab.io`
-        ? `https://${user}.gitlab.io/`
-        : `https://${user}.gitlab.io/${proj}/`
+      projectHome: `https://gitlab.com/${repo}`,
+      pagesSettings: `https://gitlab.com/${repo}/-/deploy/pages`,
+      pagesSettingsOld: `https://gitlab.com/${repo}/-/pages`,
+      webIde: `https://gitlab.com/-/ide/project/${repo}/edit/main/-/`
     };
 
     const overlay = document.createElement('div');
@@ -277,8 +334,8 @@ export function showGitLabGuide({ username, project }) {
             </a>
             <ul class="gitlab-step-notes">
               <li>اختر: <strong>Create blank project</strong></li>
-              <li>Project name: <code>${proj}</code></li>
-              <li>Visibility: <strong>Private</strong> (لحماية الكود)</li>
+              <li>Project name: <code>${escapeHtml(proj)}</code></li>
+              <li>اختر <strong>Private</strong> إن أردت جعل المستودع خاصًا. اضبط وصول الزوار إلى الموقع في Pages.</li>
               <li>أزل علامة: Initialize repository with a README</li>
               <li>اضغط: <strong>Create project</strong></li>
             </ul>
@@ -314,10 +371,9 @@ export function showGitLabGuide({ username, project }) {
               <strong>ارفع ملفات موقعك</strong>
             </div>
             <ul class="gitlab-step-notes">
-              <li>افك ضغط ملف <code>website.zip</code> الذي صدّرته من Webby</li>
-              <li>اسحب <strong>محتويات</strong> المجلد إلى Web IDE</li>
-              <li>أو استخدم <strong>Upload file</strong> لكل ملف</li>
-              <li><strong>مهم</strong>: ملف <code>.gitlab-ci.yml</code> يُضاف تلقائيًا — احرص أن يكون في جذر المشروع</li>
+              <li>في Webby اختر «تصدير للنشر» ثم <strong>GitLab Pages</strong> وفك ضغط الملف.</li>
+              <li>ضع مجلد <code dir="ltr">public/</code> وملف <code dir="ltr">.gitlab-ci.yml</code> جنبًا إلى جنب في جذر المستودع.</li>
+              <li>إذا كنت تحدّث موقعًا قائمًا، راجع إعدادات النشر المخصّصة قبل استبدالها وأزل الملفات العامة التي لم تعد تريد نشرها.</li>
             </ul>
           </li>
 
@@ -350,12 +406,12 @@ export function showGitLabGuide({ username, project }) {
         </ol>
 
         <div class="gitlab-final">
-          <div class="gitlab-final-label">🎉 موقعك سيكون على:</div>
-          <a class="gitlab-final-url" href="${urls.liveUrl}" target="_blank" rel="noopener">
-            ${urls.liveUrl}
+          <div class="gitlab-final-label">تحقّق من رابط موقعك</div>
+          <a class="gitlab-final-url" href="${urls.pagesSettings}" target="_blank" rel="noopener">
+            افتح إعدادات Pages
           </a>
           <div class="gitlab-final-note">
-            ⏱️ أول نشر قد يستغرق 2-5 دقائق. حدّث الصفحة بعدها.
+            قارن رابط الموقع الفعلي برابطه في Webby. إذا اختلفا، صحّح الرابط في إعدادات الموقع ثم أعد التصدير والرفع.
           </div>
         </div>
 

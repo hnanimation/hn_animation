@@ -11,11 +11,11 @@ import { updatePreview, navigatePreviewTo } from '../preview/preview.js';
 import { collectUsedMediaIds, sharedHiddenMedia } from '../renderer/site-renderer.js';
 import { getVisibleSections } from '../renderer/page-renderer.js';
 import { exportAsSingleHtml } from '../exporter/html-exporter.js';
-import { exportAsZip } from '../exporter/zip-exporter.js';
+import { exportAsZip, publicationTarget } from '../exporter/zip-exporter.js';
 import { renderSectionEditor } from '../editor/content-editor.js';
 import { renderMediaManager } from '../editor/media-manager.js';
 import { renderSettingsEditor } from '../editor/settings-editor.js';
-import { showConfirm, showPrompt, showSelect, askBeforeSwitch } from './dialogs.js';
+import { showConfirm, showPrompt, showSelect, askBeforeSwitch, choosePublicationTarget } from './dialogs.js';
 import { showProgress } from './progress.js';
 import { fillIcons, getIcon } from './icons.js';
 import {
@@ -1124,12 +1124,14 @@ export function initApp(root) {
   }));
 
   document.getElementById('btn-export-zip').addEventListener('click', () => projectAction(async () => {
-    if (!await confirmSharedFiles(getCurrentProject())) return;
+    const project = getCurrentProject();
+    const target = await choosePublicationTarget(publicationTarget(project.meta));
+    if (!target || !await confirmSharedFiles(project)) return;
     const progress = showProgress('جاري تجهيز التصدير...');
     try {
-      await exportAsZip(getCurrentProject(), ({ phase, current, total }) => {
+      await exportAsZip(project, ({ phase, current, total }) => {
         progress.update(phase, current, total);
-      });
+      }, target);
     } finally {
       progress.close();
     }

@@ -424,7 +424,7 @@ function makeGitLabSection(meta, project, onChange) {
   const hint = document.createElement('p');
   hint.className = 'gitlab-hint';
   hint.textContent =
-    'GitLab Pages يتيح لك نشر موقعك مع مستودع خاص (الكود محمي، الموقع عام). أدخل بياناتك لتحصل على دليل نشر بمسارات حقيقية.';
+    'أدخل اسم المستخدم والمشروع لتخصيص روابط الدليل. لتجهيز الملفات اختر GitLab Pages عند تصدير الموقع للنشر، ثم ارفعها يدويًا.';
   wrap.appendChild(hint);
 
   // Username
