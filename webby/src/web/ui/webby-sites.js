@@ -4,9 +4,9 @@ import { scopedUrl } from '../safety/local-checks.js';
 const PAGE_SIZE = 24;
 const labels = { image: 'صورة', video: 'فيديو', audio: 'صوت' };
 
-function externalLink(anchor, url) {
+function webbyLink(anchor, url) {
   anchor.href = url;
-  anchor.target = '_blank';
+  anchor.target = '_self';
   anchor.rel = 'noopener noreferrer';
 }
 
@@ -44,7 +44,7 @@ async function preview(img, signal) {
 function postCard(site, post, name) {
   const card = document.createElement('a');
   card.className = 'web-card wb-site-card';
-  externalLink(card, scopedUrl(site, post.url || post.page));
+  webbyLink(card, scopedUrl(site, post.url || post.page));
   card.innerHTML = '<div class="web-card-thumb"><span class="wb-site-excerpt" dir="auto"></span>' +
     '<img hidden alt="" decoding="async"><span class="web-card-badge"></span></div>' +
     '<div class="web-card-body"><h3 class="web-card-title" dir="auto"></h3>' +
@@ -133,6 +133,31 @@ export function initWebbySites(root, resumeFeed) {
   const grid = find('.wb-site-posts'), pages = find('.wb-sites-pages');
   let selected = '', current = null, loading = null, previews = null, page = 0;
 
+  // Back may rebuild the reader instead of restoring the document from memory.
+  // Keep the source in this history entry only, never in a shared link.
+  let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
+    ? history.state?.webbySites : null;
+  if (returning && savedSites().some(site => site.url === returning.address)) {
+    selected = returning.address;
+    panel.hidden = false;
+  } else returning = null;
+
+  panel.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+        event.shiftKey || event.altKey || !current || !event.target.closest('a[href]')) return;
+    const url = new URL(location.href);
+    url.searchParams.set('view', 'web');
+    const webbySites = { address: selected, page, top: grid.scrollTop };
+    history.replaceState({ ...history.state, webbySites }, '', url);
+  });
+
+  window.addEventListener('pageshow', () => {
+    if (!history.state?.webbySites) return;
+    const state = { ...history.state };
+    delete state.webbySites;
+    history.replaceState(state, '');
+  });
+
   function clearPosts() {
     previews?.abort();
     current = null;
@@ -199,7 +224,7 @@ export function initWebbySites(root, resumeFeed) {
     button('refresh').disabled = false;
   }
 
-  async function load(address, isNew = false, keepPage = false) {
+  async function load(address, isNew = false, position = null) {
     finish();
     clearPosts();
     const controller = new AbortController();
@@ -217,7 +242,7 @@ export function initWebbySites(root, resumeFeed) {
       current = data;
       updatePicker();
       adding(false);
-      externalLink(link, url);
+      webbyLink(link, url);
       link.textContent = url;
       link.hidden = false;
       const reasons = warningText(data.safety);
@@ -230,7 +255,8 @@ export function initWebbySites(root, resumeFeed) {
       status.textContent = data.items.length
         ? postCount(data.items.length) + ' · ' + state[data.source]
         : 'لا توجد منشورات عامة حالياً.';
-      showPage(keepPage ? page : 0);
+      showPage(position?.page ?? 0);
+      if (position) grid.scrollTop = position.top;
     } catch (error) {
       if (signal.aborted) return;
       clearPosts();
@@ -251,7 +277,8 @@ export function initWebbySites(root, resumeFeed) {
     toggle.setAttribute('aria-pressed', 'true');
     updatePicker();
     adding(startAdding || !selected);
-    if (selected && !startAdding) load(selected);
+    if (selected && !startAdding) load(selected, false, returning);
+    returning = null;
   }
 
   function hide() {
@@ -269,7 +296,7 @@ export function initWebbySites(root, resumeFeed) {
   };
   button('new').onclick = () => show(true);
   button('cancel').onclick = () => show();
-  button('refresh').onclick = () => { adding(false); load(selected, false, true); };
+  button('refresh').onclick = () => { adding(false); load(selected, false, { page, top: grid.scrollTop }); };
   picker.onchange = () => { selected = picker.value; adding(false); load(selected); };
   button('prev').onclick = () => showPage(page - 1);
   button('next').onclick = () => showPage(page + 1);
