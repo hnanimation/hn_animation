@@ -1,20 +1,36 @@
 import { register, getEnabled } from '../core/registry.js';
 import { createCard } from './cards.js';
 import { initVideoModal, openVideoModal } from './video-modal.js';
+import { buildCacheKey, getCached, setCached } from '../pipeline/cache.js';
+import { recordSourceResult, shouldSkipSource } from '../pipeline/source-stats.js';
+import { rebuildBase } from '../query/transforms.js';
+import { canRequest, recordRequest } from '../pipeline/quota.js';
 import {
   getUserData,
   updateUserData,
   getSearchHistory,
   addSearchHistory,
-  getSourceFilters
+  getSourceFilters,
+  itemSeen,
+  markItemSeen,
+  clearAllSeen
 } from '../../core/user-data.js';
+import { getItemsByPage, storeFetchResult, loadMeta, getItemsForQuery } from '../core/pool-store.js';
 
 import openverse from '../connectors/openverse.js';
 import wikimedia from '../connectors/wikimedia.js';
 import pexels from '../connectors/pexels.js';
 import peertube from '../connectors/peertube.js';
+import sepiasearch from '../connectors/sepiasearch.js';
+import cleveland from '../connectors/cleveland.js';
+import met from '../connectors/met.js';
+import bluesky from '../connectors/bluesky.js';
 import { openWebSettings } from './web-settings.js';
+import { initWebbySites } from './webby-sites.js';
 import { initSourceFilter } from './source-filter.js';
+import { runPipeline } from '../pipeline/pipeline.js';
+import { parseQuery } from '../query/parser.js';
+import { expandQuery } from '../query/expander.js';
 import {
   markConnectorFailed,
   markConnectorSuccess,
@@ -25,15 +41,22 @@ register(openverse);
 register(wikimedia);
 register(pexels);
 register(peertube);
+register(sepiasearch);
+register(cleveland);
+register(met);
+register(bluesky);
 
-let rootEl, gridEl, statusEl, emptyEl;
+let rootEl, gridEl, statusEl, emptyEl, sites;
 let initialized = false;
 
 const DEFAULT_QUERIES = ['sea', 'nature', 'history'];
 const BATCH = 16;
-const PP_IMG = 8;
-const PP_VID = 8;
-const MAX_ITER = 15;
+const PP_IMG = 15;
+const PP_VID = 20;
+const MAX_ITER = 30;
+const SEEN_QUALITY_MIN = 0.5;
+const SEEN_RATIO = 0.1;
+const cardItems = new WeakMap();
 
 const S = {
   pools: new Map(),
@@ -43,9 +66,12 @@ const S = {
   filling: false,
   timer: null,
   online: navigator.onLine,
-  loading: new Set()
+  loading: new Set(),
+  quotaRefreshTimer: null,
+  quotaRefreshPending: false
 };
 
+if (typeof window !== 'undefined') window.__webbyState = S;
 /* ============ Init ============ */
 
 export function initWebView(el) {
@@ -67,7 +93,12 @@ export function initWebView(el) {
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="2.18" ry="2.18"/><path d="M7 2v20"/><path d="M17 2v20"/><path d="M2 12h20"/><path d="M2 7h5"/><path d="M2 17h5"/><path d="M17 17h5"/><path d="M17 7h5"/></svg>
         </button>
       </div>
-            <div id="web-status" class="web-status"></div>
+      <button type="button" id="webby-sites-btn" aria-controls="webby-sites" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M9 14.5h6M12 11.5v6"/>
+        </svg>مواقع Webby
+      </button>
+      <div id="web-status" class="web-status"></div>
       <div class="web-actions">
         <button type="button" class="web-settings-btn" id="web-settings-btn" title="إعدادات المصادر" aria-label="إعدادات المصادر">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -85,14 +116,18 @@ export function initWebView(el) {
   statusEl = el.querySelector('#web-status');
   emptyEl = el.querySelector('#web-empty');
 
+  sites = initWebbySites(el, showWebView);
   el.querySelectorAll('.web-filter-btn').forEach((b) => {
-    b.addEventListener('click', () => setFilter(b.dataset.filter));
+    b.addEventListener('click', () => {
+      const resume = sites.isOpen();
+      sites.hide();
+      setFilter(b.dataset.filter);
+      if (resume) showWebView();
+    });
   });
 
-    const settingsBtn = el.querySelector('#web-settings-btn');
-  if (settingsBtn) {
-    settingsBtn.addEventListener('click', () => openWebSettings());
-  }
+  el.querySelector('#web-settings-btn').addEventListener('click', () =>
+    openWebSettings({ addSite: () => sites.show(true) }));
 
   const actionsWrap = el.querySelector('.web-actions');
   if (actionsWrap) {
@@ -105,11 +140,14 @@ export function initWebView(el) {
     // 1) احذف بطاقات المصادر المعطلة
     Array.from(gridEl.children).forEach((card) => {
       const conn = card.getAttribute('data-connector');
-      if (filters[conn] === false) {
-        const id = card.getAttribute('data-id');
-        if (id) S.rendered.delete(id);
-        card.remove();
-      }
+        if (filters[conn] === false) {
+          const id = card.getAttribute('data-id');
+          if (id) S.rendered.delete(id);
+          card.remove();
+        } else {
+          const item = cardItems.get(card);
+          if (item) card.setAttribute('data-novelty', itemSeen(item) ? 'seen' : 'new');
+        }
     });
 
     // 2) أعد تعيين الجلب — لجلب نتائج جديدة من المصادر المُفعّلة
@@ -118,6 +156,8 @@ export function initWebView(el) {
       pool.vidPage = 1;
       pool.imgMore = true;
       pool.vidMore = true;
+      pool.imgSkipAttempts = 0;
+      pool.vidSkipAttempts = 0;
     });
 
     // 3) اعرض من الطوابير
@@ -127,6 +167,26 @@ export function initWebView(el) {
     scheduleFill();
   });
 
+    window.addEventListener('webby:auth-changed', async () => {
+    console.log('%c[auth] credentials changed - invalidating cache',
+                'color:#6cb6ff');
+
+    // امسح الكاش
+    try {
+      const C = await import('../pipeline/cache.js');
+      await C.clearCache();
+    } catch { /* ignore */ }
+
+    // امسح كل pools
+    S.pools.clear();
+    S.rendered.clear();
+    gridEl.innerHTML = '';
+    statusEl.textContent = '';
+    statusEl.className = 'web-status';
+
+    // ابدأ البحث من جديد
+    scheduleFill();
+  });
 
   gridEl.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('offline', () => { S.online = false; updateStatus(); });
@@ -144,9 +204,22 @@ function setFilter(f) {
     b.classList.toggle('active', b.dataset.filter === f);
   });
 
-  gridEl.innerHTML = '';
-  S.rendered.clear();
-  fillLoop();
+  // إخفاء/إظهار البطاقات بدل مسحها
+  Array.from(gridEl.children).forEach((card) => {
+    const type = card.getAttribute('data-type') || 'image';
+    const show =
+      f === 'all' ||
+      (f === 'image' && type === 'image') ||
+      (f === 'video' && type === 'video');
+    card.style.display = show ? '' : 'none';
+  });
+
+  // إذا لا بطاقات مرئية، املأ
+  const visible = Array.from(gridEl.children).filter(c => c.style.display !== 'none').length;
+  updateStatus();
+  if (visible === 0) {
+    fillLoop();
+  }
 }
 
 /* ============ Auto-load ============ */
@@ -162,15 +235,26 @@ async function autoLoad() {
   }
   qs = qs.slice(0, 3);
 
-  if (emptyEl) emptyEl.style.display = 'flex';
-
-  await Promise.all(qs.map((q) => addPool(q, true)));
-
+  // ← أظهر "جاري التحميل..." عبر statusEl (أفصح من emptyEl)
+  if (statusEl) {
+    statusEl.textContent = 'جاري التحميل...';
+    statusEl.className = 'web-status loading';
+  }
   if (emptyEl) emptyEl.style.display = 'none';
+
+  S.filling = true;
+
+  try {
+    await Promise.all(qs.map((q) => addPool(q, true)));
+  } finally {
+    S.filling = false;
+  }
+
   fillLoop();
 }
 
 export function showWebView() {
+  if (sites?.isOpen()) return sites.show();
   if (!S.autoLoaded) autoLoad();
   else fillLoop();
 }
@@ -180,7 +264,7 @@ export function showWebView() {
 let scrollThrottle = 0;
 
 function onScroll() {
-  if (S.filling) return;
+  if (S.filling || sites?.isOpen()) return;
 
   const now = Date.now();
   if (now - scrollThrottle < 300) return;
@@ -219,24 +303,28 @@ function scheduleFill() {
 }
 
 async function fillLoop() {
-  if (S.filling) return;
+  if (S.filling || sites?.isOpen()) return;
+
   S.filling = true;
+  updateStatus();
 
   try {
     let iter = 0;
     let retries = 0;
 
-    while (iter++ < MAX_ITER) {
-      if (!S.online) break;
+    while (iter++ < MAX_ITER * 4) {
+      if (!S.online || sites?.isOpen()) break;
 
       const shown = gridEl.children.length;
       const scrollable = gridEl.scrollHeight > gridEl.clientHeight + 50;
 
-      if (shown >= BATCH && scrollable) break;
-      if (shown >= BATCH * 3) break;
+      // preload كبير: 480 (قابل للتمرير) أو 800 (حد أقصى)
+      if (shown >= BATCH * 30 && scrollable) break;
+      if (shown >= BATCH * 50) break;
 
       if (renderBatch()) {
         retries = 0;
+        updateStatus();
         continue;
       }
 
@@ -246,15 +334,13 @@ async function fillLoop() {
         continue;
       }
 
-      // fetchOneNeeded فشل — تحقق: هل هناك pools قد تُنتج لاحقًا؟
       const anyMore = Array.from(S.pools.values()).some(
         (p) => p.imgMore || p.vidMore
       );
       if (!anyMore) break;
 
-      // انتظر قليلًا ثم أعد المحاولة
-      await new Promise((r) => setTimeout(r, 250));
-      if (++retries > 3) break;
+      await new Promise((r) => setTimeout(r, 150));
+      if (++retries > 5) break;
     }
   } finally {
     S.filling = false;
@@ -264,7 +350,34 @@ async function fillLoop() {
 
 /* ============ Pools ============ */
 
-async function addPool(query, silent = false) {
+function restoreItem(stored) {
+  return {
+    id: stored.id,
+    connector_id: stored.connector_id,
+    type: stored.type,
+    original_url: stored.original_url || '',
+    title: stored.title || '',
+    thumbnail: { url: stored.thumbnail_url || '', source: 'external' },
+    media_url: stored.media_url || '',
+    video_mode: stored.video_mode || 'external',
+    _score: Number(stored._score) || 0,
+    _page: Number(stored._page) || 0,
+    _mediaType: stored._mediaType || stored.type,
+    creator: {
+      name: stored.creator_name || '',
+      url: stored.creator_url || ''
+    },
+    source: {
+      platform: stored.connector_id,
+      name: stored.connector_id,
+      url: ''
+    },
+    duration: null,
+    license: null
+  };
+}
+
+async function addPool(query, silent = false, activeIntents = []) {
   const q = String(query || '').trim();
   if (!q || S.pools.has(q)) return;
 
@@ -275,9 +388,61 @@ async function addPool(query, silent = false) {
     imgPage: 1,
     vidPage: 1,
     imgMore: true,
-    vidMore: true
+    vidMore: true,
+    variants: null,
+    base: null,
+    activeIntents: activeIntents.length > 0 ? activeIntents.slice() : null
   };
+
+  try {
+    const savedMeta = await loadMeta(q);
+    if (savedMeta) {
+      pool.imgPage = Math.max(1, savedMeta.imgPage || 1);
+      pool.vidPage = Math.max(1, savedMeta.vidPage || 1);
+      if (savedMeta.blueskyUntil) pool.blueskyUntil = savedMeta.blueskyUntil;
+      console.log(
+        `%c[pool-restore] "${q}" pages: img=${pool.imgPage} vid=${pool.vidPage}` +
+        (pool.blueskyUntil ? ` until=${pool.blueskyUntil}` : ''),
+        'color:#6fdc8c'
+      );
+    }
+    const savedItems = await getItemsForQuery(q);
+    if (savedItems.length > 0) {
+      const imgs = savedItems.filter(i => i._mediaType === 'image').map(restoreItem);
+      const vids = savedItems.filter(i => i._mediaType === 'video').map(restoreItem);
+      pool.images = imgs;
+      pool.videos = vids;
+      console.log(
+        `%c[pool-restore] "${q}" items: ${imgs.length} img, ${vids.length} vid`,
+        'color:#6fdc8c'
+      );
+    }
+  } catch (err) {
+    console.warn('[pool-restore] failed:', err);
+  }
+
   S.pools.set(q, pool);
+
+    // Expand query (async — يحدث مرة واحدة لكل pool)
+  try {
+    const parsed = parseQuery(q);
+    const expanded = await expandQuery(parsed);
+    pool.variants = expanded.variants;
+    pool.base = expanded.base || q;   // ← الصيغة المُعاد بناؤها
+    pool.cacheKey = null;              // سيُحدَّد عند الحفظ
+    console.log(
+      `%c[expand] "${q}" → base="${pool.base}" | ${expanded.variants.length} variants` +
+      (pool.activeIntents ? ` | intents: ${pool.activeIntents.join(',')}` : ''),
+      'color:#4f9dff'
+    );
+  } catch (err) {
+    console.warn('[Webby] expandQuery failed:', err);
+    pool.variants = null;
+    pool.base = q;   // ← fallback
+  }
+
+  // ===== Count Probe (fire-and-forget) =====
+  probeCountsForQuery(pool.base || q).catch(() => {});
 
   if (!silent) {
     try {
@@ -288,27 +453,127 @@ async function addPool(query, silent = false) {
     } catch {}
   }
 
+  // جلب متتالي — لتجنب race على cursor المشترك
   await Promise.all([fetchImages(pool), fetchVideos(pool)]);
+
+  // ===== Save to cache =====
+  if (pool.images.length > 0 || pool.videos.length > 0) {
+    try {
+      let sources = [];
+      try {
+        const data = getUserData();
+        sources = getEnabled(data.api_keys || {}, data.source_filters || {})
+          .map(c => c.id);
+      } catch { /* ignore */ }
+
+      const key = buildCacheKey(
+        pool.base || q,
+        pool.activeIntents || [],
+        sources
+      );
+      pool.cacheKey = key;
+
+      const allItems = [...pool.images, ...pool.videos];
+
+      setCached(key, {
+        base: pool.base || q,
+        original: q,
+        items: allItems,
+        sourceStats: {}, // TODO: أضف source stats هنا لاحقاً
+      });
+
+      console.log(
+        `%c[cache] SAVED "${q}" → ${allItems.length} items`,
+        'color:#6fdc8c'
+      );
+    } catch (err) {
+      console.warn('[cache] save failed:', err);
+    }
+  }
 }
 
 export async function runSearch(query, options = {}) {
   if (!initialized) return;
   const q = String(query || '').trim();
   if (!q) return;
+  if (!options.silent) sites?.hide();
+
+  const activeIntents = Array.isArray(options.activeIntents)
+    ? options.activeIntents
+    : [];
+
+  // ===== Cache lookup =====
+  if (!options.forceRefresh && !options.silent) {
+    try {
+      const parsed = parseQuery(q);
+      // حصل على base مبكراً
+      const base = rebuildBase(parsed) || q;
+
+      // احصل على المصادر المفعّلة
+      let sources = [];
+      try {
+        const data = getUserData();
+        sources = getEnabled(data.api_keys || {}, data.source_filters || {})
+          .map(c => c.id);
+      } catch { /* ignore */ }
+
+      const key = buildCacheKey(base, activeIntents, sources);
+      const cached = await getCached(key);
+
+      if (cached && cached.items && cached.items.length > 0) {
+        console.log(`%c[search] cache HIT "${q}" → ${cached.items.length} items`,
+                    'color:#4f9dff');
+
+        // أنشئ pool من الكاش
+        const pool = {
+          query: q,
+          base,
+          images: cached.items.filter(it => it.type === 'image'),
+          videos: cached.items.filter(it => it.type === 'video'),
+          imgPage: 999,
+          vidPage: 999,
+          imgMore: false,
+          vidMore: false,
+          variants: null,
+          activeIntents: activeIntents.length > 0 ? activeIntents.slice() : null,
+          fromCache: true,
+        };
+        S.pools.set(q, pool);
+        scheduleFill();
+        return;
+      }
+    } catch (err) {
+      console.warn('[search] cache lookup failed:', err);
+    }
+  }
 
   if (S.pools.has(q)) {
-    if (!options.silent) {
-      const pool = S.pools.get(q);
+    // لو النية تغيّرت → أعد الضبط
+    const pool = S.pools.get(q);
+    const oldKey = (pool.activeIntents || []).sort().join(',');
+    const newKey = activeIntents.slice().sort().join(',');
+
+    if (oldKey !== newKey) {
+      // مسح الـ pool لأن الفلترة تغيّرت
+      S.pools.delete(q);
+      S.rendered.clear();
+      gridEl.innerHTML = '';
+    } else if (!options.silent) {
       if (pool.imgMore && pool.images.length < 8) await fetchImages(pool);
       if (pool.vidMore && pool.videos.length < 8) await fetchVideos(pool);
       scheduleFill();
+      return;
     }
-    return;
   }
 
   if (!options.silent && emptyEl) emptyEl.style.display = 'none';
 
-  await addPool(q, options.silent);
+  if (!options.silent && gridEl.children.length === 0) {
+    statusEl.textContent = 'جاري التحميل...';
+    statusEl.className = 'web-status loading';
+  }
+
+  await addPool(q, options.silent, activeIntents);
   if (!options.silent) scheduleFill();
 }
 
@@ -319,18 +584,253 @@ async function fetchImages(pool) {
   if (!pool.imgMore || S.loading.has(key)) return false;
   S.loading.add(key);
   try {
-    const items = await searchConnectors(pool.query, pool.imgPage, PP_IMG, 'image');
+    if (pool.imgPage > 50) {
+      pool.imgMore = false;
+      return false;
+    }
+
+    // ===== Farm skip: تجاوز صفحات المزرعة (blocklist) =====
+    if (pool.imgFarmPages?.has(pool.imgPage)) {
+      let farmSkips = 0;
+      while (pool.imgFarmPages.has(pool.imgPage) && farmSkips < 10) {
+        console.log(`%c[farm-skip] "${pool.query}" img: page=${pool.imgPage}`, 'color:#ff8888');
+        pool.imgPage++;
+        farmSkips++;
+      }
+      if (farmSkips >= 10) {
+        console.log(`%c[farm-stop] "${pool.query}" img: 10 pages blocked consecutively`, 'color:#ff8888');
+        pool.imgMore = false;
+        return false;
+      }
+    }
+
+    pool.imgSkipAttempts = pool.imgSkipAttempts || 0;
+    while (pool.imgSkipAttempts < 5) {
+      const pageItems = await getItemsByPage(pool.query, 'image', pool.imgPage);
+      if (pageItems.length === 0) break;
+      const allSeen = pageItems.every(it => itemSeen(it));
+      if (!allSeen) break;
+      console.log(`%c[skip] "${pool.query}" img: page=${pool.imgPage} (all seen)`, 'color:#888');
+      pool.imgPage++;
+      pool.imgSkipAttempts++;
+    }
+    if (pool.imgSkipAttempts >= 5) {
+      pool.imgMore = false;
+      console.log(`%c[skip-stop] "${pool.query}" img: 5 skip attempts`, 'color:#ff8888');
+      return false;
+    }
+    pool.imgSkipAttempts = 0;
+
+    const currentPage = pool.imgPage;
+    const queries = pickTopQueries(pool, 3);
+    const rawResults = await Promise.all(
+      queries.map(q => searchConnectors(q, pool.imgPage, PP_IMG, 'image', {
+        until: pool.blueskyUntil || null,
+      }))
+    );
+
+    // ===== تجميع النتائج + bySource =====
+    const seen = new Set();
+    const rawItems = [];
+    const bySourceMap = new Map();
+
+    for (const result of rawResults) {
+      for (const item of result.items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        rawItems.push(item);
+      }
+      for (const src of result.bySource) {
+        const cur = bySourceMap.get(src.id) || { rawCount: 0, errors: [] };
+        cur.rawCount += src.rawCount;
+        if (src.error) cur.errors.push(src.error);
+        bySourceMap.set(src.id, cur);
+      }
+    }
+
+    const pipelineQuery = pool.base || pool.query;
+    const items = runPipeline(pipelineQuery, rawItems, {
+      variants: pool.variants,
+      activeIntents: pool.activeIntents,
+    }).items;
+
+    for (const it of items) {
+      it._page = currentPage;
+      it._mediaType = 'image';
+    }
+
+    // ===== Farm Detection (>40% منشئ واحد = مزرعة) =====
+    if (items.length >= 10) {
+      const creatorCounts = new Map();
+      for (const it of items) {
+        const k = creatorKey(it);
+        if (k.startsWith('_solo:')) continue;
+        creatorCounts.set(k, (creatorCounts.get(k) || 0) + 1);
+      }
+
+      const detectedFarms = [];
+      for (const [k, count] of creatorCounts.entries()) {
+        if (count / items.length >= FARM_THRESHOLD) {
+          detectedFarms.push({ key: k, count });
+        }
+      }
+
+      if (detectedFarms.length > 0) {
+        pool.imgFarmPages = pool.imgFarmPages || new Set();
+        pool.imgFarmCreators = pool.imgFarmCreators || new Set();
+        for (const f of detectedFarms) {
+          pool.imgFarmCreators.add(f.key);
+          for (let p = currentPage; p <= currentPage + FARM_PAGE_BLOCK_RANGE; p++) {
+            pool.imgFarmPages.add(p);
+          }
+          console.log(
+            `%c[farm] "${pool.query}" img: ${f.key} (${f.count}/${items.length}) — blocked pages ${currentPage}-${currentPage + FARM_PAGE_BLOCK_RANGE}`,
+            'color:#ff8888'
+          );
+        }
+      }
+    }
+
+    // ===== التسجيل بعد Pipeline =====
+    const passedBySource = new Map();
+    for (const it of items) {
+      passedBySource.set(
+        it.connector_id,
+        (passedBySource.get(it.connector_id) || 0) + 1
+      );
+    }
+
+    for (const [sourceId, info] of bySourceMap.entries()) {
+      const isNetworkError = info.errors.some(e =>
+        e === 'AbortError' ||
+        e === 'media-mismatch' ||
+        e === 'learned-skip' ||
+        e === 'cooldown' ||
+        (typeof e === 'string' && e.startsWith('quota-')) ||
+        (typeof e === 'string' && (
+          e.includes('timeout') ||
+          e.includes('aborted') ||
+          e.includes('ERR_')
+        ))
+      );
+      if (isNetworkError) continue;
+
+      const passedCount = passedBySource.get(sourceId) || 0;
+      recordSourceResult(sourceId, pipelineQuery, {
+        rawCount: info.rawCount,
+        passedCount,
+      }, 'image').catch(() => {});
+    }
+
+    // ===== حفظ until Bluesky =====
+    const blueskyItems = items.filter(it => it.connector_id === 'bluesky');
+    const untilItem = blueskyItems.find(it => it._blueskyUntil);
+    if (untilItem) {
+      const newUntil = untilItem._blueskyUntil;
+      if (newUntil && newUntil !== pool.blueskyUntil) {
+        pool.blueskyUntil = newUntil;
+        console.log(`%c[bluesky-img] until: ${newUntil}`,
+                    'color:#6cb6ff');
+      }
+    }
+
     const existing = new Set(pool.images.map((i) => i.id));
-    const fresh = items.filter((i) => i.type === 'image' && !existing.has(i.id));
+    const fresh = items.filter((i) =>
+      i.type === 'image' && !existing.has(i.id)
+    );
     pool.images.push(...fresh);
     pool.imgPage++;
 
-    // ← الإصلاح: حسب items (raw API) وليس fresh (بعد الفلترة)
-    if (items.length < 3) pool.imgMore = false;
+    try {
+      await storeFetchResult(pool.query, fresh, 'image', currentPage, {
+        blueskyUntil: pool.blueskyUntil || null
+      });
+    } catch (err) {
+      console.warn('[pool-store] save failed:', err);
+    }
+
+    // ===== Relevance Decay Detection =====
+    const rawCount = rawItems.length;
+
+    if (rawCount === 0) {
+      const allQuota = bySourceMap.size > 0 &&
+        Array.from(bySourceMap.values()).every(v =>
+          v.errors.some(e => typeof e === 'string' && e.startsWith('quota-'))
+        );
+      if (allQuota) {
+        console.log(
+          `%c[quota] "${pool.query}" img: page=${pool.imgPage} (all sources exhausted)`,
+          'color:#ffb36b'
+        );
+        pool.imgQuotaHold = true;
+        return false;
+      }
+      pool.imgQuotaHold = false;
+      pool.imgEmptyStreak = (pool.imgEmptyStreak || 0) + 1;
+      pool.imgBadStreak = 0;
+      console.log(
+        `%c[empty] "${pool.query}" img: page=${pool.imgPage} (${pool.imgEmptyStreak}/4)`,
+        'color:#888'
+      );
+      if (pool.imgEmptyStreak >= 4) {
+        console.log(`%c[stop] "${pool.query}" img: 4 صفحات فارغة`,
+                    'color:#ff8888');
+        pool.imgMore = false;
+      }
+      return false;
+    }
+
+    pool.imgQuotaHold = false;
+
+    pool.imgEmptyStreak = 0;
+
+    if (S.quotaRefreshTimer) {
+      clearTimeout(S.quotaRefreshTimer);
+      S.quotaRefreshTimer = null;
+      S.quotaRefreshPending = false;
+      console.log('%c[quota-refresh] cancelled (img fetch succeeded)', 'color:#6fdc8c');
+    }
+
+    const passRate = items.length / rawCount;
+
+    const isBadPage = pool.imgLastPassRate !== undefined
+      && passRate < pool.imgLastPassRate * 0.15;
+
+    if (isBadPage) {
+      pool.imgBadStreak = (pool.imgBadStreak || 0) + 1;
+      console.log(
+        `%c[decay] "${pool.query}" img: pass=${passRate.toFixed(2)} ` +
+        `(raw=${rawCount}, passed=${items.length}, page=${pool.imgPage}, ` +
+        `streak=${pool.imgBadStreak}/5)`,
+        'color:#ffb36b'
+      );
+    } else {
+      pool.imgBadStreak = 0;
+      console.log(
+        `%c[page-ok] "${pool.query}" img: page=${pool.imgPage} ` +
+        `raw=${rawCount} passed=${items.length} pass=${passRate.toFixed(2)}`,
+        'color:#6fdc8c'
+      );
+    }
+
+    if (pool.imgBadStreak >= 5 && pool.imgPage > 5) {
+      console.log(
+        `%c[stop] "${pool.query}" img: 5 صفحات سيئة متتالية`,
+        'color:#ff8888'
+      );
+      pool.imgMore = false;
+    }
+
+    pool.imgLastPassRate =
+      (pool.imgLastPassRate ?? passRate) * 0.7 + passRate * 0.3;
 
     return fresh.length > 0;
-  } catch {
-    pool.imgMore = false;
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      // timeout — لا توقف الـpool
+    } else {
+      pool.imgMore = false;
+    }
     return false;
   } finally {
     S.loading.delete(key);
@@ -342,25 +842,259 @@ async function fetchVideos(pool) {
   if (!pool.vidMore || S.loading.has(key)) return false;
   S.loading.add(key);
   try {
-    const items = await searchConnectors(pool.query, pool.vidPage, PP_VID, 'video');
+    if (pool.vidPage > 100) {
+      pool.vidMore = false;
+      return false;
+    }
+
+    // ===== Farm skip: تجاوز صفحات المزرعة =====
+    if (pool.vidFarmPages?.has(pool.vidPage)) {
+      let farmSkips = 0;
+      while (pool.vidFarmPages.has(pool.vidPage) && farmSkips < 10) {
+        console.log(`%c[farm-skip] "${pool.query}" vid: page=${pool.vidPage}`, 'color:#ff8888');
+        pool.vidPage++;
+        farmSkips++;
+      }
+      if (farmSkips >= 10) {
+        console.log(`%c[farm-stop] "${pool.query}" vid: 10 pages blocked consecutively`, 'color:#ff8888');
+        pool.vidMore = false;
+        return false;
+      }
+    }
+
+    pool.vidSkipAttempts = pool.vidSkipAttempts || 0;
+    while (pool.vidSkipAttempts < 5) {
+      const pageItems = await getItemsByPage(pool.query, 'video', pool.vidPage);
+      if (pageItems.length === 0) break;
+      const allSeen = pageItems.every(it => itemSeen(it));
+      if (!allSeen) break;
+      console.log(`%c[skip] "${pool.query}" vid: page=${pool.vidPage} (all seen)`, 'color:#888');
+      pool.vidPage++;
+      pool.vidSkipAttempts++;
+    }
+    if (pool.vidSkipAttempts >= 5) {
+      pool.vidMore = false;
+      console.log(`%c[skip-stop] "${pool.query}" vid: 5 skip attempts`, 'color:#ff8888');
+      return false;
+    }
+    pool.vidSkipAttempts = 0;
+
+    const currentPage = pool.vidPage;
+    const queries = pickTopQueries(pool, 3);
+    const rawResults = await Promise.all(
+      queries.map(q => searchConnectors(q, pool.vidPage, PP_VID, 'video', {
+        until: pool.blueskyUntil || null,
+      }))
+    );
+
+    // ===== تجميع النتائج + bySource =====
+    const seen = new Set();
+    const rawItems = [];
+    const bySourceMap = new Map();
+
+    for (const result of rawResults) {
+      for (const item of result.items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        rawItems.push(item);
+      }
+      for (const src of result.bySource) {
+        const cur = bySourceMap.get(src.id) || { rawCount: 0, errors: [] };
+        cur.rawCount += src.rawCount;
+        if (src.error) cur.errors.push(src.error);
+        bySourceMap.set(src.id, cur);
+      }
+    }
+
+    const pipelineQuery = pool.base || pool.query;
+    const items = runPipeline(pipelineQuery, rawItems, {
+      variants: pool.variants,
+      activeIntents: pool.activeIntents,
+    }).items;
+
+    for (const it of items) {
+      it._page = currentPage;
+      it._mediaType = 'video';
+    }
+
+    // ===== Farm Detection (>40% منشئ واحد = مزرعة) =====
+    if (items.length >= 10) {
+      const creatorCounts = new Map();
+      for (const it of items) {
+        const k = creatorKey(it);
+        if (k.startsWith('_solo:')) continue;
+        creatorCounts.set(k, (creatorCounts.get(k) || 0) + 1);
+      }
+
+      const detectedFarms = [];
+      for (const [k, count] of creatorCounts.entries()) {
+        if (count / items.length >= FARM_THRESHOLD) {
+          detectedFarms.push({ key: k, count });
+        }
+      }
+
+      if (detectedFarms.length > 0) {
+        pool.vidFarmPages = pool.vidFarmPages || new Set();
+        pool.vidFarmCreators = pool.vidFarmCreators || new Set();
+        for (const f of detectedFarms) {
+          pool.vidFarmCreators.add(f.key);
+          for (let p = currentPage; p <= currentPage + FARM_PAGE_BLOCK_RANGE; p++) {
+            pool.vidFarmPages.add(p);
+          }
+          console.log(
+            `%c[farm] "${pool.query}" vid: ${f.key} (${f.count}/${items.length}) — blocked pages ${currentPage}-${currentPage + FARM_PAGE_BLOCK_RANGE}`,
+            'color:#ff8888'
+          );
+        }
+      }
+    }
+
+    // ===== التسجيل بعد Pipeline =====
+    const passedBySource = new Map();
+    for (const it of items) {
+      passedBySource.set(
+        it.connector_id,
+        (passedBySource.get(it.connector_id) || 0) + 1
+      );
+    }
+
+    for (const [sourceId, info] of bySourceMap.entries()) {
+      const isNetworkError = info.errors.some(e =>
+  e === 'AbortError' ||
+  e === 'media-mismatch' ||
+  e === 'learned-skip' ||
+  e === 'cooldown' ||
+  (typeof e === 'string' && e.startsWith('quota-')) ||
+  (typeof e === 'string' && (
+    e.includes('timeout') ||
+    e.includes('aborted') ||
+    e.includes('ERR_')
+  ))
+);
+      if (isNetworkError) continue;
+
+      const passedCount = passedBySource.get(sourceId) || 0;
+      recordSourceResult(sourceId, pipelineQuery, {
+        rawCount: info.rawCount,
+        passedCount,
+      }, 'video').catch(() => {});
+    }
+
+    // ===== حفظ until Bluesky (time-based pagination) =====
+    const blueskyItems = items.filter(it => it.connector_id === 'bluesky');
+    const untilItem = blueskyItems.find(it => it._blueskyUntil);
+    if (untilItem) {
+      const newUntil = untilItem._blueskyUntil;
+      if (newUntil && newUntil !== pool.blueskyUntil) {
+        pool.blueskyUntil = newUntil;
+        console.log(`%c[bluesky-vid] until: ${newUntil}`,
+                    'color:#6cb6ff');
+      }
+    }
+
     const existing = new Set(pool.videos.map((i) => i.id));
-    const fresh = items.filter((i) => i.type === 'video' && !existing.has(i.id));
+    const fresh = items.filter((i) =>
+      i.type === 'video' && !existing.has(i.id)
+    );
     pool.videos.push(...fresh);
     pool.vidPage++;
 
-    // ← الإصلاح
-    if (items.length < 2) pool.vidMore = false;
+    try {
+      await storeFetchResult(pool.query, fresh, 'video', currentPage, {
+        blueskyUntil: pool.blueskyUntil || null
+      });
+    } catch (err) {
+      console.warn('[pool-store] save failed:', err);
+    }
+
+    // ===== Relevance Decay Detection =====
+    const rawCount = rawItems.length;
+
+    if (rawCount === 0) {
+      const allQuota = bySourceMap.size > 0 &&
+        Array.from(bySourceMap.values()).every(v =>
+          v.errors.some(e => typeof e === 'string' && e.startsWith('quota-'))
+        );
+      if (allQuota) {
+        console.log(
+          `%c[quota] "${pool.query}" vid: page=${pool.vidPage} (all sources exhausted)`,
+          'color:#ffb36b'
+        );
+        pool.vidQuotaHold = true;
+        return false;
+      }
+      pool.vidQuotaHold = false;
+      pool.vidEmptyStreak = (pool.vidEmptyStreak || 0) + 1;
+      pool.vidBadStreak = 0;
+      console.log(
+        `%c[empty] "${pool.query}" vid: page=${pool.vidPage} (${pool.vidEmptyStreak}/4)`,
+        'color:#888'
+      );
+      if (pool.vidEmptyStreak >= 4) {
+        console.log(`%c[stop] "${pool.query}" vid: 4 صفحات فارغة`,
+                    'color:#ff8888');
+        pool.vidMore = false;
+      }
+      return false;
+    }
+
+    pool.vidQuotaHold = false;
+    pool.vidEmptyStreak = 0;
+
+    if (S.quotaRefreshTimer) {
+      clearTimeout(S.quotaRefreshTimer);
+      S.quotaRefreshTimer = null;
+      S.quotaRefreshPending = false;
+      console.log('%c[quota-refresh] cancelled (vid fetch succeeded)', 'color:#6fdc8c');
+    }
+
+    const passRate = items.length / rawCount;
+
+    const isBadPage = pool.vidLastPassRate !== undefined
+      && passRate < pool.vidLastPassRate * 0.15;
+
+    if (isBadPage) {
+      pool.vidBadStreak = (pool.vidBadStreak || 0) + 1;
+      console.log(
+        `%c[decay] "${pool.query}" vid: pass=${passRate.toFixed(2)} ` +
+        `(raw=${rawCount}, passed=${items.length}, page=${pool.vidPage}, ` +
+        `streak=${pool.vidBadStreak}/5)`,
+        'color:#ffb36b'
+      );
+    } else {
+      pool.vidBadStreak = 0;
+      console.log(
+        `%c[page-ok] "${pool.query}" vid: page=${pool.vidPage} ` +
+        `raw=${rawCount} passed=${items.length} pass=${passRate.toFixed(2)}`,
+        'color:#6fdc8c'
+      );
+    }
+
+    if (pool.vidBadStreak >= 5 && pool.vidPage > 5) {
+      console.log(
+        `%c[stop] "${pool.query}" vid: 5 صفحات سيئة متتالية`,
+        'color:#ff8888'
+      );
+      pool.vidMore = false;
+    }
+
+    pool.vidLastPassRate =
+      (pool.vidLastPassRate ?? passRate) * 0.7 + passRate * 0.3;
 
     return fresh.length > 0;
-  } catch {
-    pool.vidMore = false;
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      // timeout — لا توقف الـpool
+    } else {
+      pool.vidMore = false;
+    }
     return false;
   } finally {
     S.loading.delete(key);
   }
 }
 
-async function searchConnectors(query, page, perPage, filter) {
+async function searchConnectors(query, page, perPage, filter, options = {}) {
   let apiKeys = {};
   let sourceFilters = {};
   try {
@@ -372,26 +1106,58 @@ async function searchConnectors(query, page, perPage, filter) {
   const enabled = getEnabled(apiKeys, sourceFilters);
 
   const tasks = enabled.map(async (c) => {
+    // ===== Media type check =====
+    const mediaTypes = Array.isArray(c.mediaTypes) ? c.mediaTypes : ['image'];
+    if (filter !== 'all' && !mediaTypes.includes(filter)) {
+      return { id: c.id, items: [], error: 'media-mismatch' };
+    }
+
     if (isConnectorCoolingDown(c.id)) {
       return { id: c.id, items: [], error: 'cooldown' };
     }
 
-    // PeerTube: timeout قصير
+    // ===== Quota check =====
+    const quota = await canRequest(c.id);
+    if (!quota.allowed) {
+      return { id: c.id, items: [], error: `quota-${quota.reason}` };
+    }
+
+    // ===== Skip check =====
+    try {
+      const skip = await shouldSkipSource(c.id, query, filter);
+      if (skip) {
+        return { id: c.id, items: [], error: 'learned-skip' };
+      }
+    } catch { /* ignore */ }
+
     const perTimeout = c.id === 'peertube' ? 4000 : 12000;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), perTimeout);
 
+    const t0 = performance.now();
     try {
       const items = await c.search(query, {
         page,
         perPage,
         signal: controller.signal,
         apiKeys,
-        filter
+        filter,
+        until: options?.until || null,
       });
+      const elapsed = performance.now() - t0;
+
+      // Record quota
+      recordRequest(c.id, { success: true, status: 200, elapsed }).catch(() => {});
+
       markConnectorSuccess(c.id);
       return { id: c.id, items: items || [], error: null };
     } catch (err) {
+      const elapsed = performance.now() - t0;
+      const msg = err.message || '';
+      const isRateLimit = msg.includes('429') || msg === 'RATE_LIMIT';
+      const status = isRateLimit ? 429 : 0;
+      recordRequest(c.id, { success: false, status, elapsed }).catch(() => {});
+
       if (err.name !== 'AbortError') {
         markConnectorFailed(c.id);
       }
@@ -401,13 +1167,43 @@ async function searchConnectors(query, page, perPage, filter) {
     }
   });
 
-  const results = await Promise.all(tasks);
+  // ===== Soft timeout: بعد 2.5s، أعِد ما جاهز (لا تنتظر met) =====
+  const SOFT_TIMEOUT_MS = 2500;
+  const results = [];
+  const promises = tasks.map(t => t.then(r => {
+    results.push(r);
+    if (options.onPartial) options.onPartial(results);
+    return r;
+  }));
+
+  const softTimer = new Promise(resolve => setTimeout(() => resolve('soft'), SOFT_TIMEOUT_MS));
+  const winner = await Promise.race([Promise.all(promises), softTimer]);
+
+  if (winner === 'soft') {
+    const pending = enabled.filter(c => !results.find(r => r.id === c.id));
+    console.log(
+      `%c[batch] soft-timeout ${SOFT_TIMEOUT_MS}ms: ${results.length}/${enabled.length} ready, pending: ${pending.map(c => c.id).join(',')}`,
+      'color:#ffb36b'
+    );
+
+    // إذا met وحده البطيء — انتظره. لا يؤثر على آخرين (كلهم جاهزون)
+    if (pending.length === 1 && pending[0].id === 'met') {
+      console.log('%c[batch] only met pending — waiting for it', 'color:#ffb36b');
+      await Promise.all(promises);
+    }
+  }
 
   const all = [];
+  const bySource = [];
   results.forEach((r) => {
     if (r.items && r.items.length > 0) all.push(...r.items);
+    bySource.push({
+      id: r.id,
+      rawCount: (r.items || []).length,
+      error: r.error || null,
+    });
   });
-  return all;
+  return { items: all, bySource };
 }
 
 /* ============ Fetch One ============ */
@@ -442,63 +1238,223 @@ async function fetchOneNeeded() {
   return false;
 }
 
+let seenObserver = null;
+const seenTimers = new WeakMap();
+
+function initSeenObserver() {
+  if (seenObserver) return;
+  if (typeof IntersectionObserver === 'undefined') return;
+  seenObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const card = entry.target;
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+        if (seenTimers.has(card)) continue;
+        const id = card.getAttribute('data-id');
+        if (!id) continue;
+        const t = setTimeout(() => {
+          const item = cardItems.get(card);
+          if (item) markItemSeen(item);
+          card.setAttribute('data-novelty', 'seen');
+          seenTimers.delete(card);
+        }, 2000);
+        seenTimers.set(card, t);
+      } else {
+        const t = seenTimers.get(card);
+        if (t) { clearTimeout(t); seenTimers.delete(card); }
+      }
+    }
+  }, { threshold: [0.5], rootMargin: '0px' });
+}
+
+function observeCard(card, item) {
+  if (!seenObserver) initSeenObserver();
+  if (seenObserver) {
+    cardItems.set(card, item);
+    seenObserver.observe(card);
+  }
+}
+
+function onCardClick(item) {
+  markItemSeen(item);
+  if (item.type === 'video') openVideoModal(item);
+  else {
+    const url = item.original_url || item.media_url;
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+/* ============ Creator Cap ============ */
+
+const MAX_PER_CREATOR = 2;
+const MAX_PER_CREATOR_RELAXED = 4;
+const CREATOR_CAP_RELAX_THRESHOLD = BATCH / 2;
+const UNKNOWN_CREATOR_NAMES = new Set(['', 'unknown', 'anonymous', 'n/a', 'null']);
+const MAX_CREATOR_ON_SCREEN = 15;
+const FARM_THRESHOLD = 0.4;
+const FARM_PAGE_BLOCK_RANGE = 5;
+
+function creatorKey(item) {
+  const url = String(item.creator?.url || '').trim();
+  if (url && !url.includes('archive.org/details/')) {
+    return `u:${url}`;
+  }
+  const name = String(item.creator?.name || '').trim().toLowerCase();
+  if (name && !UNKNOWN_CREATOR_NAMES.has(name)) {
+    return `n:${item.connector_id}:${name}`;
+  }
+  return `_solo:${item.id}`;
+}
+
+function applyCreatorCap(items, cap) {
+  const counts = new Map();
+  const out = [];
+  for (const it of items) {
+    const k = creatorKey(it);
+    const c = counts.get(k) || 0;
+    if (c >= cap) continue;
+    counts.set(k, c + 1);
+    out.push(it);
+  }
+  return out;
+}
+
+function capWithRelax(pick) {
+  let capped = applyCreatorCap(pick, MAX_PER_CREATOR);
+  if (capped.length >= CREATOR_CAP_RELAX_THRESHOLD) return capped;
+  capped = applyCreatorCap(pick, MAX_PER_CREATOR_RELAXED);
+  if (capped.length >= CREATOR_CAP_RELAX_THRESHOLD) return capped;
+  return pick;
+}
+
 /* ============ Render ============ */
 
 function renderBatch() {
   const pools = Array.from(S.pools.values());
   if (pools.length === 0) return false;
-
   const filters = getSourceFilters();
-  const freshImages = [];
-  const freshVideos = [];
+  const allImages = [];
+  const allVideos = [];
 
-  pools.forEach((p) => {
-    p.images.forEach((it) => {
-      if (S.rendered.has(it.id)) return;
-      if (filters[it.connector_id] === false) return;
-      freshImages.push(it);
-    });
-    p.videos.forEach((it) => {
-      if (S.rendered.has(it.id)) return;
-      if (filters[it.connector_id] === false) return;
-      freshVideos.push(it);
-    });
-  });
+  for (const p of pools) {
+    for (const it of p.images) {
+      if (S.rendered.has(it.id)) continue;
+      if (filters[it.connector_id] === false) continue;
+      allImages.push(it);
+    }
+    for (const it of p.videos) {
+      if (S.rendered.has(it.id)) continue;
+      if (filters[it.connector_id] === false) continue;
+      allVideos.push(it);
+    }
+  }
 
-  shuffle(freshImages);
-  shuffle(freshVideos);
+    // فلترة screen cap قبل mix — المنشئون الممتلئون لا يدخلون pick
+  const screenCounts = new Map();
+  for (const card of gridEl.children) {
+    const item = cardItems.get(card);
+    if (!item) continue;
+    const k = creatorKey(item);
+    screenCounts.set(k, (screenCounts.get(k) || 0) + 1);
+  }
+  const capImages = allImages.filter(it =>
+    (screenCounts.get(creatorKey(it)) || 0) < MAX_CREATOR_ON_SCREEN
+  );
+  const capVideos = allVideos.filter(it =>
+    (screenCounts.get(creatorKey(it)) || 0) < MAX_CREATOR_ON_SCREEN
+  );
+
+  const newImages = capImages.filter(it => !itemSeen(it));
+  const seenImages = capImages.filter(it => itemSeen(it) && (it._score || 0) >= SEEN_QUALITY_MIN);
+  const newVideos = capVideos.filter(it => !itemSeen(it));
+  const seenVideos = capVideos.filter(it => itemSeen(it) && (it._score || 0) >= SEEN_QUALITY_MIN);
+
+  newImages.sort((a, b) => (b._score || 0) - (a._score || 0));
+  seenImages.sort((a, b) => (b._score || 0) - (a._score || 0));
+  newVideos.sort((a, b) => (b._score || 0) - (a._score || 0));
+  seenVideos.sort((a, b) => (b._score || 0) - (a._score || 0));
+
+  const anyMore = newImages.length > 0 || newVideos.length > 0;
 
   let pick = [];
-
-  if (S.filter === 'all') {
-    const half = Math.floor(BATCH / 2);
-    const imgs = freshImages.slice(0, half);
-    const vids = freshVideos.slice(0, half);
-    pick = [...imgs, ...vids];
-    let need = BATCH - pick.length;
-    if (need > 0 && freshImages.length > half) {
-      pick.push(...freshImages.slice(half, half + need));
-      need = BATCH - pick.length;
-    }
-    if (need > 0 && freshVideos.length > half) {
-      pick.push(...freshVideos.slice(half, half + need));
-    }
-  } else if (S.filter === 'image') {
-    pick = freshImages.slice(0, BATCH);
+  if (S.filter === 'image') {
+    pick = mixNewAndSeen(newImages, seenImages, BATCH, anyMore);
+    pick = capWithRelax(pick);
+  } else if (S.filter === 'video') {
+    pick = mixNewAndSeen(newVideos, seenVideos, BATCH, anyMore);
+    pick = capWithRelax(pick);
   } else {
-    pick = freshVideos.slice(0, BATCH);
+    pick = mixNewAndSeen(
+      [...newImages, ...newVideos],
+      [...seenImages, ...seenVideos],
+      BATCH,
+      anyMore
+    );
+    pick = capWithRelax(pick);
+    pick = interleaveByType(pick);
   }
+
+  // ===== Global Screen Cap (طبقة أمان ثانية) =====
+  const finalScreenCapped = [];
+  let blockedByScreenCap = 0;
+  for (const it of pick) {
+    const k = creatorKey(it);
+    const c = screenCounts.get(k) || 0;
+    if (c >= MAX_CREATOR_ON_SCREEN) {
+      blockedByScreenCap++;
+      continue;
+    }
+    screenCounts.set(k, c + 1);
+    finalScreenCapped.push(it);
+  }
+  if (blockedByScreenCap > 0) {
+    console.log(`%c[screen-cap] blocked ${blockedByScreenCap} cards (creator limit: ${MAX_CREATOR_ON_SCREEN})`, 'color:#ffb36b');
+  }
+  pick = finalScreenCapped;
 
   if (pick.length === 0) return false;
 
-  shuffle(pick);
   pick.forEach((item) => {
     S.rendered.add(item.id);
-    gridEl.appendChild(createCard(item, onCardClick));
+    const card = createCard(item, onCardClick);
+    card.setAttribute('data-novelty', itemSeen(item) ? 'seen' : 'new');
+    gridEl.appendChild(card);
+    observeCard(card, item);    
   });
 
   updateStatus();
   return true;
+}
+
+function mixNewAndSeen(newItems, seenItems, size, anyMore) {
+  const seenQuota = Math.min(
+    seenItems.length,
+    Math.max(1, Math.ceil(size * SEEN_RATIO))
+  );
+  const newQuota = size - seenQuota;
+  const newPick = newItems.slice(0, newQuota);
+  const seenPick = seenItems.slice(0, seenQuota);
+
+  if (newPick.length === 0 && anyMore) {
+    return [];
+  }
+
+  const shortfall = size - newPick.length - seenPick.length;
+  if (shortfall > 0 && !anyMore) {
+    seenPick.push(...seenItems.slice(seenPick.length, seenPick.length + shortfall));
+  }
+  return [...newPick, ...seenPick];
+}
+
+function interleaveByType(items) {
+  const images = items.filter(it => it.type === 'image');
+  const videos = items.filter(it => it.type === 'video');
+  const result = [];
+  const max = Math.max(images.length, videos.length);
+  for (let i = 0; i < max; i++) {
+    if (i < images.length) result.push(images[i]);
+    if (i < videos.length) result.push(videos[i]);
+  }
+  return result;
 }
 
 function forceRenderNext() {
@@ -515,11 +1471,96 @@ function forceRenderNext() {
   }
 }
 
-function onCardClick(item) {
-  if (item.type === 'video') openVideoModal(item);
-  else {
-    const url = item.original_url || item.media_url;
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+function scheduleAutoRefresh() {
+  if (S.quotaRefreshTimer || S.quotaRefreshPending) return;
+  S.quotaRefreshPending = true;
+
+  import('../pipeline/quota.js')
+    .then(({ getMinRenewalAt }) => getMinRenewalAt())
+    .then((renewalAt) => {
+      const now = Date.now();
+      const waitMs = renewalAt > now + 5000
+        ? (renewalAt - now) + 5000
+        : 30000;
+
+      console.log(
+        `%c[quota-refresh] scheduled in ${Math.ceil(waitMs / 60000)} min`,
+        'color:#ffb36b'
+      );
+
+      S.quotaRefreshTimer = setTimeout(() => {
+        S.quotaRefreshTimer = null;
+        S.quotaRefreshPending = false;
+        console.log('%c[quota-refresh] triggered', 'color:#6fdc8c');
+        Array.from(S.pools.values()).forEach((p) => {
+          p.imgQuotaHold = false;
+          p.vidQuotaHold = false;
+        });
+        fillLoop();
+      }, waitMs);
+    })
+    .catch(() => {
+      S.quotaRefreshPending = false;
+    });
+}
+
+function updateStatus() {
+  if (!S.online) {
+    statusEl.textContent = '⚠️ بلا إنترنت';
+    statusEl.className = 'web-status error';
+    return;
+  }
+
+  const anyQuotaHold = Array.from(S.pools.values())
+    .some((p) => p.imgQuotaHold || p.vidQuotaHold);
+
+  if (anyQuotaHold) {
+    import('../pipeline/quota.js')
+      .then(({ getMinRenewalAt }) => getMinRenewalAt())
+      .then((renewalAt) => {
+        const waitMin = Math.max(1, Math.ceil((renewalAt - Date.now()) / 60000));
+        statusEl.textContent = `⚠️ استُنفدت حصص المصادر — أعد المحاولة بعد ${waitMin} دقيقة`;
+        statusEl.className = 'web-status error';
+      })
+      .catch(() => {
+        statusEl.textContent = '⚠️ استُنفدت حصص المصادر';
+        statusEl.className = 'web-status error';
+      });
+    scheduleAutoRefresh();
+    return;
+  }
+
+  const shown = gridEl.children.length;
+  if (shown === 0 && S.filling) {
+    statusEl.textContent = 'جاري التحميل...';
+    statusEl.className = 'web-status loading';
+    return;
+  }
+  let newCount = 0;
+  for (const card of gridEl.children) {
+    if (card.getAttribute('data-novelty') !== 'seen') newCount++;
+  }
+  const anyMore = Array.from(S.pools.values()).some(
+    (p) => p.imgMore || p.vidMore
+  );
+  if (shown > 0 && newCount === 0 && !anyMore) {
+    statusEl.innerHTML = 'النتائج مكررة لان المصدر مستنفذ — يمكنك إضافة بحث واهتمامات جديدة أو عبارات مختلفة، أو <button type="button" class="clear-seen-inline" id="clear-seen-inline-btn">مسح السجل</button> لإعادة عرض القديم كله.';
+    statusEl.className = 'web-status exhausted';
+    const btn = document.getElementById('clear-seen-inline-btn');
+if (btn) btn.onclick = () => {
+  if (confirm('مسح سجل المشاهدة بالكامل؟')) {
+    clearAllSeen();
+    clearWebFeed();
+    S.autoLoaded = false;
+    showWebView();
+  }
+};
+  } else if (shown > 0 && newCount < shown * 0.5) {
+    statusEl.textContent = `${shown} · ${newCount} جديد`;
+    statusEl.className = 'web-status';
+  } else {
+    statusEl.textContent = shown > 0 ? `${shown}` : '';
+    statusEl.className = shown > 0 ? 'web-status success' : 'web-status';
   }
 }
 
@@ -530,21 +1571,48 @@ function shuffle(a) {
   }
 }
 
-function updateStatus() {
-  if (!S.online) {
-    statusEl.textContent = '⚠️ بلا إنترنت';
-    statusEl.className = 'web-status error';
-    return;
+/**
+ * اختيار أفضل 2 استعلامات للإرسال إلى المصادر.
+ * - الأصلي دائماً
+ * - + أقوى variant (concat أو hyphen فقط، وزن ≥ 0.85)
+ */
+/**
+ * اختيار أفضل 3 استعلامات للإرسال إلى المصادر.
+ * - base (المُعاد بناؤه من parser) — مثل "cat girl" بدل "cat+girl"
+ * - + أقوى variants (concat/hyphen، وزن ≥ 0.85)
+ */
+function pickTopQueries(pool, n = 3) {
+  const base = pool.base || pool.query;
+
+  if (!pool.variants || pool.variants.length === 0) {
+    return [base];
   }
 
-  const shown = gridEl.children.length;
-  statusEl.textContent = shown > 0 ? `${shown}` : '';
-  statusEl.className = shown > 0 ? 'web-status success' : 'web-status';
+  const seen = new Set([base.toLowerCase()]);
+  const result = [base];
+
+  const candidates = pool.variants
+    .filter(v => !seen.has(v.q.toLowerCase()))
+    .filter(v => v.w >= 0.85)
+    .filter(v => ['concat', 'hyphen'].includes(v.kind))
+    .sort((a, b) => b.w - a.w);
+
+  for (const c of candidates) {
+    if (result.length >= n) break;
+    result.push(c.q);
+  }
+
+  return result;
 }
 
 /* ============ Public ============ */
 
 export function clearWebFeed() {
+  if (S.quotaRefreshTimer) {
+    clearTimeout(S.quotaRefreshTimer);
+    S.quotaRefreshTimer = null;
+  }
+  S.quotaRefreshPending = false;
   S.pools.clear();
   S.rendered.clear();
   gridEl.innerHTML = '';
@@ -562,6 +1630,39 @@ export function removeFeedPool(query) {
   scheduleFill();
 }
 
-export function resetWebView() {
+export async function resetWebView() {
   S.autoLoaded = false;
+  try {
+    const { flush } = await import('../pipeline/source-stats.js');
+    await flush();
+  } catch { /* ignore */ }
+}
+
+/* ============ Count Probe ============ */
+
+async function probeCountsForQuery(query) {
+  const q = String(query || '').trim();
+  if (!q) return;
+
+  try {
+    const { getAllCounts } = await import('../core/source-count.js');
+    const data = getUserData();
+    const enabled = getEnabled(data.api_keys || {}, data.source_filters || {});
+    const ids = enabled.map(c => c.id);
+
+    const counts = await getAllCounts(q, ids);
+
+    // ← المهم: counts لكل استعلام
+    if (!window.__webbyCounts) window.__webbyCounts = {};
+    window.__webbyCounts[q.toLowerCase()] = counts;
+    window.__webbyCountsQuery = q.toLowerCase(); // ← الاستعلام الحالي
+
+    window.dispatchEvent(new CustomEvent('webby:counts-updated', {
+      detail: { query: q, counts }
+    }));
+
+    console.log(`%c[counts] "${q}":`, 'color:#4f9dff', counts);
+  } catch (err) {
+    console.warn('[counts] failed:', err.message);
+  }
 }

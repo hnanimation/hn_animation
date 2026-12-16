@@ -1,12 +1,15 @@
+import { getUserData, getSourceFilters, markItemSeen } from '../../core/user-data.js';
 import { register, getEnabled } from '../core/registry.js';
 import { createCard } from './cards.js';
 import { initVideoModal, openVideoModal } from './video-modal.js';
-import { getUserData, getSourceFilters } from '../../core/user-data.js';
-
 import openverse from '../connectors/openverse.js';
 import wikimedia from '../connectors/wikimedia.js';
 import pexels from '../connectors/pexels.js';
 import peertube from '../connectors/peertube.js';
+import sepiasearch from '../connectors/sepiasearch.js';
+import cleveland from '../connectors/cleveland.js';
+import met from '../connectors/met.js';
+import bluesky from '../connectors/bluesky.js';
 import { openWebSettings } from './web-settings.js';
 import { initSourceFilter } from './source-filter.js';
 import {
@@ -20,6 +23,10 @@ register(openverse);
 register(wikimedia);
 register(pexels);
 register(peertube);
+register(sepiasearch);
+register(cleveland);
+register(met);
+register(bluesky);
 
 let rootEl, gridEl, statusEl;
 let initialized = false;
@@ -150,11 +157,14 @@ async function loadMore() {
 
 async function fillLoop() {
   if (!S.pool) return;
+
   if (S.filling) {
     setTimeout(fillLoop, 150);
     return;
   }
+
   S.filling = true;
+  updateStatus();   // ← يُظهر "جاري التحميل..." فورًا
 
   try {
     let iter = 0;
@@ -171,6 +181,7 @@ async function fillLoop() {
 
       if (renderBatch()) {
         retries = 0;
+        updateStatus();   // ← يُحدّث العدد أثناء الجلب
         continue;
       }
 
@@ -360,6 +371,7 @@ function forceRenderNext() {
 }
 
 function onCardClick(item) {
+  markItemSeen(item);
   if (item.type === 'video') openVideoModal(item);
   else {
     const url = item.original_url || item.media_url;
@@ -380,9 +392,28 @@ function updateStatus() {
     statusEl.className = 'web-status';
     return;
   }
+
   const shown = gridEl.children.length;
-  statusEl.textContent = shown > 0 ? `${shown}` : '';
-  statusEl.className = shown > 0 ? 'web-status success' : 'web-status';
+
+  if (shown === 0 && S.filling) {
+    statusEl.textContent = 'جاري التحميل...';
+    statusEl.className = 'web-status loading';
+    return;
+  }
+
+  if (shown === 0 && !S.filling && !S.online) {
+    statusEl.textContent = '⚠️ لا يوجد اتصال';
+    statusEl.className = 'web-status error';
+    return;
+  }
+
+  if (shown > 0) {
+    statusEl.textContent = `${shown}`;
+    statusEl.className = 'web-status success';
+  } else {
+    statusEl.textContent = '';
+    statusEl.className = 'web-status';
+  }
 }
 
 export function showSearchView() {}
@@ -405,6 +436,10 @@ export async function runSearch(query) {
     imgMore: true,
     vidMore: true
   };
+
+  // ← أظهر "جاري التحميل..." فورًا قبل أي await
+  statusEl.textContent = 'جاري التحميل...';
+  statusEl.className = 'web-status loading';
 
   await Promise.all([fetchImages(), fetchVideos()]);
   fillLoop();

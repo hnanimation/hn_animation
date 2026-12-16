@@ -1,0 +1,1734 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "lang": "en",
+    "lang_target": "ar",
+    "word_count": 100,
+    "batch": 1,
+    "generated_at": "2026-10-09",
+    "source": "curated-by-webby"
+  },
+  "words": {
+
+    "girl": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["girl", "girls"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["young woman", "female child", "lass", "maiden", "gal"],
+        "syn_ar": ["بنت", "فتاة", "طفلة", "صبية"],
+        "related": ["woman", "child", "female"],
+        "hint": "concept"
+      }]
+    },
+
+    "boy": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["boy", "boys"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["young man", "male child", "lad", "youth"],
+        "syn_ar": ["ولد", "صبي", "فتى", "غلام"],
+        "related": ["man", "child", "male"],
+        "hint": "concept"
+      }]
+    },
+
+    "woman": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["woman", "women"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["lady", "female", "adult female", "madam"],
+        "syn_ar": ["امرأة", "سيدة", "أنثى", "نساء"],
+        "related": ["girl", "female", "adult"],
+        "hint": "concept"
+      }]
+    },
+
+    "man": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["man", "men"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["gentleman", "male", "adult male", "sir"],
+        "syn_ar": ["رجل", "سيد", "ذكر", "رجال"],
+        "related": ["boy", "male", "adult"],
+        "hint": "concept"
+      }]
+    },
+
+    "child": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["child", "children", "kid", "kids"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["kid", "youngster", "youth", "offspring"],
+        "syn_ar": ["طفل", "ولد", "صغير", "طفلة"],
+        "related": ["girl", "boy", "baby", "youth"],
+        "hint": "concept"
+      }]
+    },
+
+    "cat": {
+  "priority": "common",
+  "type": "concept",
+  "spellings": ["cat", "cats"],
+  "senses": [
+    {
+      "domain": ["general", "animal"],
+      "weight": 1.0,
+      "syn_en": ["feline"],
+      "syn_ar": ["قط", "قطة", "هر", "هرة"],
+      "related": ["animal", "pet", "meow", "kitten", "kitty", "puss", "pussy"],
+      "hint": "animal"
+    },
+    {
+      "domain": ["mythology", "egypt"],
+      "weight": 0.6,
+      "syn_en": ["Bastet", "cat goddess"],
+      "syn_ar": ["باستت", "الإلهة القطة"],
+      "related": ["deity", "egypt", "temple"],
+      "hint": "deity"
+    }
+  ]
+},
+
+    "dog": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["dog", "dogs", "puppy", "puppies"],
+      "senses": [
+        {
+          "domain": ["general", "animal"],
+          "weight": 1.0,
+          "syn_en": ["canine", "hound", "pup", "pooch"],
+          "syn_ar": ["كلب", "جرو", "كلبة", "كلاب"],
+          "related": ["animal", "pet", "bark"],
+          "hint": "animal"
+        },
+        {
+          "domain": ["mythology", "egypt"],
+          "weight": 0.5,
+          "syn_en": ["Anubis", "jackal god"],
+          "syn_ar": ["أنوبيس", "إله برأس ابن آوى"],
+          "related": ["deity", "egypt", "afterlife"],
+          "hint": "deity"
+        }
+      ]
+    },
+
+    "bird": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["bird", "birds"],
+      "senses": [{
+        "domain": ["general", "animal"],
+        "weight": 1.0,
+        "syn_en": ["avian", "fowl", "winged creature"],
+        "syn_ar": ["طائر", "عصفور", "طير"],
+        "related": ["animal", "fly", "wings", "feather"],
+        "hint": "animal"
+      }]
+    },
+
+    "fish": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["fish", "fishes"],
+      "senses": [{
+        "domain": ["general", "animal"],
+        "weight": 1.0,
+        "syn_en": ["aquatic animal", "seafood"],
+        "syn_ar": ["سمكة", "سمك", "حوت صغير"],
+        "related": ["animal", "water", "sea", "ocean"],
+        "hint": "animal"
+      }]
+    },
+
+    "house": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["house", "houses", "home", "homes"],
+      "senses": [{
+        "domain": ["general"],
+        "weight": 1.0,
+        "syn_en": ["home", "residence", "dwelling", "building"],
+        "syn_ar": ["منزل", "بيت", "مسكن", "دار"],
+        "related": ["building", "home", "family"],
+        "hint": "place"
+      }]
+    },
+
+    "tree": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["tree", "trees"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["plant", "timber", "sapling"],
+        "syn_ar": ["شجرة", "شجر", "دَوْح"],
+        "related": ["nature", "forest", "leaf", "wood"],
+        "hint": "plant"
+      }]
+    },
+
+    "flower": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["flower", "flowers", "bloom", "blossom"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["bloom", "blossom", "flora"],
+        "syn_ar": ["زهرة", "وردة", "نبتة", "أزهار"],
+        "related": ["nature", "plant", "garden", "petal"],
+        "hint": "plant"
+      }]
+    },
+
+    "sun": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["sun", "suns", "sunshine"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["sol", "daystar", "sunshine"],
+        "syn_ar": ["شمس", "شروق", "ذُكاء"],
+        "related": ["star", "light", "day", "sky"],
+        "hint": "concept"
+      }]
+    },
+
+    "moon": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["moon", "moons", "lunar"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["luna", "satellite", "crescent"],
+        "syn_ar": ["قمر", "هلال", "بدر"],
+        "related": ["night", "sky", "star", "lunar"],
+        "hint": "concept"
+      }]
+    },
+
+    "star": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["star", "stars", "starlight"],
+      "senses": [
+        {
+          "domain": ["general", "nature"],
+          "weight": 1.0,
+          "syn_en": ["celestial body", "sun", "luminary"],
+          "syn_ar": ["نجمة", "نجم", "كوكب"],
+          "related": ["sky", "night", "galaxy"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["entertainment", "celebrity"],
+          "weight": 0.6,
+          "syn_en": ["celebrity", "idol", "icon"],
+          "syn_ar": ["نجم", "شخصية مشهورة"],
+          "related": ["famous", "celebrity", "icon"],
+          "hint": "person_name"
+        }
+      ]
+    },
+
+    "water": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["water", "waters"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["aqua", "liquid", "H2O"],
+        "syn_ar": ["ماء", "مياه", "سائل"],
+        "related": ["liquid", "ocean", "rain", "river"],
+        "hint": "material"
+      }]
+    },
+
+    "fire": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["fire", "fires", "flame", "flames"],
+      "senses": [
+        {
+          "domain": ["general", "nature"],
+          "weight": 1.0,
+          "syn_en": ["flame", "blaze", "combustion"],
+          "syn_ar": ["نار", "لهب", "حريق"],
+          "related": ["heat", "light", "burn"],
+          "hint": "material"
+        },
+        {
+          "domain": ["mythology", "greek"],
+          "weight": 0.5,
+          "syn_en": ["Promethean fire", "sacred fire"],
+          "syn_ar": ["نار مقدسة", "نار بروميثيوس"],
+          "related": ["prometheus", "olympus"],
+          "hint": "mythology"
+        }
+      ]
+    },
+
+    "earth": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["earth", "Earth"],
+      "senses": [
+        {
+          "domain": ["general", "nature"],
+          "weight": 1.0,
+          "syn_en": ["world", "planet", "soil", "ground"],
+          "syn_ar": ["أرض", "كوكب", "تربة"],
+          "related": ["world", "soil", "ground", "nature"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["mythology", "greek"],
+          "weight": 0.6,
+          "syn_en": ["Gaia", "Terra", "Mother Earth"],
+          "syn_ar": ["غايا", "الأرض الأم"],
+          "related": ["gaia", "titan", "nature"],
+          "hint": "deity"
+        }
+      ]
+    },
+
+    "air": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["air"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["atmosphere", "oxygen", "breeze"],
+        "syn_ar": ["هواء", "جو", "نسيم"],
+        "related": ["wind", "breath", "atmosphere"],
+        "hint": "material"
+      }]
+    },
+
+    "sky": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["sky", "skies"],
+      "senses": [{
+        "domain": ["general", "nature"],
+        "weight": 1.0,
+        "syn_en": ["heavens", "firmament", "atmosphere"],
+        "syn_ar": ["سماء", "جو", "فضاء"],
+        "related": ["cloud", "sun", "star", "blue"],
+        "hint": "concept"
+      }]
+    },
+
+    "catgirl": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["catgirl", "cat girl", "cat-girl", "catgrl"],
+      "senses": [
+        {
+          "domain": ["anime", "manga", "fandom"],
+          "weight": 0.9,
+          "syn_en": ["nekomimi", "neko", "cat-woman", "catwoman"],
+          "syn_ar": ["بنت قط", "قطة بشرية", "امرأة القط"],
+          "related": ["cosplay", "kawaii", "furry", "furry girl"],
+          "hint": "character_type"
+        },
+        {
+          "domain": ["mythology", "egypt", "art"],
+          "weight": 0.5,
+          "syn_en": ["Bastet", "cat goddess", "female cat deity", "cat god woman"],
+          "syn_ar": ["باستت", "الإلهة القطة", "ربة القطط"],
+          "related": ["deity", "statue", "temple", "artifact", "hieroglyph"],
+          "hint": "deity"
+        },
+        {
+          "domain": ["mythology", "fantasy"],
+          "weight": 0.4,
+          "syn_en": ["feline humanoid", "half cat", "cat hybrid"],
+          "syn_ar": ["كائن قططي", "نصف قط"],
+          "related": ["creature", "hybrid", "shapeshifter"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["art", "archaeology", "wall-painting"],
+          "weight": 0.3,
+          "syn_en": ["cat mural", "feline wall art"],
+          "syn_ar": ["رسم جداري قططي", "جدارية قط"],
+          "related": ["mural", "cave painting", "ancient art"],
+          "hint": "art_term"
+        }
+      ]
+    },
+
+    "zombie": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["zombie", "zombi", "walking dead", "undead"],
+      "senses": [
+        {
+          "domain": ["horror", "film"],
+          "weight": 0.9,
+          "syn_en": ["undead", "walker", "living dead", "infected"],
+          "syn_ar": ["زومبي", "ميت حي", "الميت السائر"],
+          "related": ["apocalypse", "survival", "outbreak"],
+          "hint": "genre"
+        },
+        {
+          "domain": ["mythology", "history", "mesopotamia"],
+          "weight": 0.6,
+          "syn_en": ["reanimated corpse", "resurrected dead", "the risen"],
+          "syn_ar": ["البعث", "الموتى المبعوثون", "مبعوث من الموت"],
+          "related": ["gilgamesh", "ishtar", "inanna", "underworld"],
+          "hint": "mythology"
+        },
+        {
+          "domain": ["anthropology", "religion", "voodoo"],
+          "weight": 0.4,
+          "syn_en": ["zombi", "voodoo zombie"],
+          "syn_ar": ["زومبي الفودو"],
+          "related": ["haiti", "voodoo", "folk magic"],
+          "hint": "mythology"
+        },
+        {
+          "domain": ["mythology", "art", "egypt"],
+          "weight": 0.3,
+          "syn_en": ["mummy", "reanimated mummy"],
+          "syn_ar": ["مومياء", "المومياء الحية"],
+          "related": ["egypt", "curse", "tomb", "sarcophagus"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "kiri": {
+      "priority": "rare",
+      "type": "ambiguous",
+      "spellings": ["kiri", "كيري", "كري"],
+      "senses": [
+        {
+          "domain": ["person"],
+          "weight": 0.5,
+          "syn_en": [],
+          "syn_ar": [],
+          "related": [],
+          "hint": "person_name"
+        },
+        {
+          "domain": ["product", "food", "brand"],
+          "weight": 0.6,
+          "syn_en": ["Kiri cheese", "La vache qui rit brand"],
+          "syn_ar": ["جبن كيري", "كيري"],
+          "related": ["cheese", "dairy", "brand"],
+          "hint": "product"
+        },
+        {
+          "domain": ["art", "woodcut", "japanese"],
+          "weight": 0.4,
+          "syn_en": ["paulownia", "kiri wood", "paulownia tomentosa"],
+          "syn_ar": ["خشب البولونيا", "كيري (خشب)"],
+          "related": ["japanese wood", "traditional craft"],
+          "hint": "material"
+        }
+      ]
+    },
+
+    "anime": {
+      "priority": "common",
+      "type": "medium",
+      "spellings": ["anime", "アニメ"],
+      "senses": [{
+        "domain": ["anime", "animation", "japan"],
+        "weight": 1.0,
+        "syn_en": ["japanese animation", "japanimation"],
+        "syn_ar": ["أنمي", "رسوم متحركة يابانية"],
+        "related": ["manga", "otaku", "japan"],
+        "hint": "medium"
+      }]
+    },
+
+    "chibi": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["chibi"],
+      "senses": [{
+        "domain": ["anime", "manga", "art"],
+        "weight": 0.95,
+        "syn_en": ["super deformed", "SD"],
+        "syn_ar": ["تشيبي", "شكل مصغّر"],
+        "related": ["kawaii", "proportion", "cute"],
+        "hint": "style"
+      }]
+    },
+
+    "sketch": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["sketch", "sketches", "sketching"],
+      "senses": [{
+        "domain": ["art", "drawing"],
+        "weight": 0.95,
+        "syn_en": ["draft", "rough drawing", "preliminary drawing"],
+        "syn_ar": ["رسم أولي", "رسم تحضيري", "إسكتش", "تخطيط"],
+        "related": ["drawing", "draft", "study", "rough"],
+        "hint": "technique"
+      }]
+    },
+
+    "lineart": {
+      "priority": "technical",
+      "type": "term",
+      "spellings": ["lineart", "line art", "line-art"],
+      "senses": [{
+        "domain": ["art", "illustration", "digital"],
+        "weight": 0.95,
+        "syn_en": ["line drawing", "outline", "inking"],
+        "syn_ar": ["رسم خطي", "خطوط", "رسم بالخطوط"],
+        "related": ["ink", "outline", "drawing", "contour"],
+        "hint": "technique"
+      }]
+    },
+
+    "shading": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["shading", "shade"],
+      "senses": [{
+        "domain": ["art", "drawing", "digital"],
+        "weight": 0.95,
+        "syn_en": ["shadowing", "toning", "light and shadow"],
+        "syn_ar": ["تظليل", "ظل", "إظهار الظلال"],
+        "related": ["shadow", "light", "tone", "volume"],
+        "hint": "technique"
+      }]
+    },
+
+    "foreshortening": {
+      "priority": "technical",
+      "type": "term",
+      "spellings": ["foreshortening"],
+      "senses": [{
+        "domain": ["art", "perspective", "anatomy"],
+        "weight": 0.9,
+        "syn_en": ["perspective distortion", "compressed perspective"],
+        "syn_ar": ["تقصير المنظور", "التقريب المنظوري"],
+        "related": ["perspective", "proportion", "depth", "anatomy"],
+        "hint": "technique"
+      }]
+    },
+
+    "perspective": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["perspective"],
+      "senses": [
+        {
+          "domain": ["art", "drawing", "design"],
+          "weight": 0.95,
+          "syn_en": ["depth", "vanishing point", "3D representation"],
+          "syn_ar": ["منظور", "عمق", "تمثيل ثلاثي الأبعاد"],
+          "related": ["depth", "vanishing point", "horizon", "dimension"],
+          "hint": "technique"
+        },
+        {
+          "domain": ["general", "philosophy"],
+          "weight": 0.5,
+          "syn_en": ["viewpoint", "point of view", "outlook"],
+          "syn_ar": ["منظور", "وجهة نظر", "رؤية"],
+          "related": ["opinion", "view", "standpoint"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "chiaroscuro": {
+      "priority": "technical",
+      "type": "term",
+      "spellings": ["chiaroscuro"],
+      "senses": [{
+        "domain": ["art", "painting", "renaissance"],
+        "weight": 0.9,
+        "syn_en": ["light-dark contrast", "italian shading"],
+        "syn_ar": ["كياروسكورو", "تباين الضوء والظل"],
+        "related": ["light", "shadow", "contrast", "reniassance", "caravaggio"],
+        "hint": "technique"
+      }]
+    },
+
+    "gouache": {
+      "priority": "technical",
+      "type": "term",
+      "spellings": ["gouache"],
+      "senses": [{
+        "domain": ["art", "painting", "medium"],
+        "weight": 0.9,
+        "syn_en": ["opaque watercolor", "bodycolor"],
+        "syn_ar": ["غواش", "ألوان غير شفافة"],
+        "related": ["watercolor", "paint", "opaque", "medium"],
+        "hint": "material"
+      }]
+    },
+
+    "watercolor": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["watercolor", "watercolour", "water-color", "aquarelle"],
+      "senses": [{
+        "domain": ["art", "painting", "medium"],
+        "weight": 0.95,
+        "syn_en": ["aquarelle", "water-based paint"],
+        "syn_ar": ["ألوان مائية", "أكواريل"],
+        "related": ["paint", "brush", "paper", "transparent"],
+        "hint": "material"
+      }]
+    },
+
+    "oil-painting": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["oil painting", "oil-painting", "oil on canvas"],
+      "senses": [{
+        "domain": ["art", "painting", "classical"],
+        "weight": 0.95,
+        "syn_en": ["oil on canvas", "oil medium"],
+        "syn_ar": ["رسم بالزيت", "ألوان زيتية"],
+        "related": ["canvas", "brush", "classical", "renaissance"],
+        "hint": "medium"
+      }]
+    },
+
+    "digital-art": {
+      "priority": "popular",
+      "type": "medium",
+      "spellings": ["digital art", "digital-art", "digital painting"],
+      "senses": [{
+        "domain": ["art", "digital", "computer"],
+        "weight": 1.0,
+        "syn_en": ["digital painting", "computer art", "CG art"],
+        "syn_ar": ["فن رقمي", "رسم رقمي", "فن الحاسوب"],
+        "related": ["photoshop", "tablet", "procreate", "software"],
+        "hint": "medium"
+      }]
+    },
+
+    "concept-art": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["concept art", "concept-art"],
+      "senses": [{
+        "domain": ["art", "design", "entertainment"],
+        "weight": 0.95,
+        "syn_en": ["concept design", "visual development"],
+        "syn_ar": ["فن تصوري", "تصميم مفاهيمي"],
+        "related": ["character", "environment", "film", "game"],
+        "hint": "art_term"
+      }]
+    },
+
+    "character-design": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["character design", "character-design", "charadesign"],
+      "senses": [{
+        "domain": ["art", "design", "animation", "game"],
+        "weight": 0.95,
+        "syn_en": ["character concept", "char design"],
+        "syn_ar": ["تصميم شخصية", "تصميم الشخصيات"],
+        "related": ["character", "silhouette", "expression", "reference"],
+        "hint": "art_term"
+      }]
+    },
+
+    "color-palette": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["color palette", "colour palette", "color-palette", "palette"],
+      "senses": [{
+        "domain": ["art", "design", "color"],
+        "weight": 0.95,
+        "syn_en": ["colour scheme", "color set"],
+        "syn_ar": ["لوحة ألوان", "تناسق لوني"],
+        "related": ["color", "hue", "scheme", "harmony"],
+        "hint": "art_term"
+      }]
+    },
+
+    "composition": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["composition"],
+      "senses": [
+        {
+          "domain": ["art", "design", "photography"],
+          "weight": 0.95,
+          "syn_en": ["layout", "arrangement", "framing"],
+          "syn_ar": ["تكوين", "تركيب", "تنظيم"],
+          "related": ["layout", "balance", "rule of thirds", "framing"],
+          "hint": "technique"
+        },
+        {
+          "domain": ["music"],
+          "weight": 0.7,
+          "syn_en": ["musical piece", "opus"],
+          "syn_ar": ["مقطوعة موسيقية", "تأليف"],
+          "related": ["music", "piece", "opus"],
+          "hint": "work"
+        }
+      ]
+    },
+
+    "anatomy": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["anatomy", "anatomical"],
+      "senses": [
+        {
+          "domain": ["art", "drawing", "reference"],
+          "weight": 0.95,
+          "syn_en": ["anatomical study", "body structure"],
+          "syn_ar": ["تشريح", "بنية الجسد"],
+          "related": ["body", "muscle", "skeleton", "figure"],
+          "hint": "art_term"
+        },
+        {
+          "domain": ["science", "biology", "medicine"],
+          "weight": 0.9,
+          "syn_en": ["body structure", "dissection"],
+          "syn_ar": ["تشريح", "علم التشريح"],
+          "related": ["body", "organ", "medical", "biology"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "proportion": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["proportion", "proportions"],
+      "senses": [{
+        "domain": ["art", "drawing", "anatomy"],
+        "weight": 0.9,
+        "syn_en": ["ratio", "scale", "relative size"],
+        "syn_ar": ["تناسب", "نسب", "حجم نسبي"],
+        "related": ["ratio", "scale", "measurement", "balance"],
+        "hint": "art_term"
+      }]
+    },
+
+    "cel-shading": {
+      "priority": "technical",
+      "type": "term",
+      "spellings": ["cel shading", "cel-shading", "toon shading"],
+      "senses": [{
+        "domain": ["art", "animation", "3d", "game"],
+        "weight": 0.9,
+        "syn_en": ["toon shading", "flat shading", "cel shading"],
+        "syn_ar": ["تظليل سيل", "تظليل مسطح", "تظليل كرتوني"],
+        "related": ["anime", "3d", "shader", "flat"],
+        "hint": "technique"
+      }]
+    },
+
+    "pixel-art": {
+      "priority": "popular",
+      "type": "medium",
+      "spellings": ["pixel art", "pixel-art", "pixelart", "8bit art"],
+      "senses": [{
+        "domain": ["art", "digital", "retro", "game"],
+        "weight": 0.95,
+        "syn_en": ["8-bit art", "16-bit art", "sprite art"],
+        "syn_ar": ["فن البكسل", "فن نقطي", "رسم بكسل"],
+        "related": ["retro", "8bit", "sprite", "game", "nintendo"],
+        "hint": "medium"
+      }]
+    },
+
+    "vector-art": {
+      "priority": "technical",
+      "type": "medium",
+      "spellings": ["vector art", "vector-art", "vector graphics"],
+      "senses": [{
+        "domain": ["art", "digital", "design"],
+        "weight": 0.9,
+        "syn_en": ["vector graphics", "SVG art"],
+        "syn_ar": ["فن متجهي", "رسومات متجهية"],
+        "related": ["illustrator", "svg", "scalable", "paths"],
+        "hint": "medium"
+      }]
+    },
+
+    "drawing": {
+      "priority": "common",
+      "type": "medium",
+      "spellings": ["drawing", "drawings", "draw"],
+      "senses": [{
+        "domain": ["art", "general"],
+        "weight": 1.0,
+        "syn_en": ["sketch", "drafting", "illustration"],
+        "syn_ar": ["رسم", "رسمة", "تخطيط", "رسم باليد"],
+        "related": ["pencil", "paper", "line", "sketch"],
+        "hint": "medium"
+      }]
+    },
+
+    "painting": {
+      "priority": "common",
+      "type": "medium",
+      "spellings": ["painting", "paintings", "paint"],
+      "senses": [
+        {
+          "domain": ["art", "general"],
+          "weight": 1.0,
+          "syn_en": ["artwork", "canvas", "picture"],
+          "syn_ar": ["لوحة", "رسم", "عمل فني"],
+          "related": ["canvas", "brush", "color", "oil"],
+          "hint": "medium"
+        },
+        {
+          "domain": ["art", "technique"],
+          "weight": 0.8,
+          "syn_en": ["painting process", "painting technique"],
+          "syn_ar": ["رسم", "فن الرسم"],
+          "related": ["brush", "color", "technique"],
+          "hint": "technique"
+        }
+      ]
+    },
+
+    "illustration": {
+      "priority": "popular",
+      "type": "medium",
+      "spellings": ["illustration", "illustrations", "illustrated"],
+      "senses": [{
+        "domain": ["art", "publishing", "commercial"],
+        "weight": 0.95,
+        "syn_en": ["drawing", "artwork", "graphic"],
+        "syn_ar": ["رسم توضيحي", "رسم إيضاحي", "إليستريشن"],
+        "related": ["book", "magazine", "commercial", "art"],
+        "hint": "medium"
+      }]
+    },
+
+    "mural": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["mural", "murals", "wall painting"],
+      "senses": [{
+        "domain": ["art", "public", "wall"],
+        "weight": 0.9,
+        "syn_en": ["wall painting", "fresco", "wall art"],
+        "syn_ar": ["جدارية", "رسم جداري", "نقش جداري"],
+        "related": ["wall", "fresco", "public art", "street art"],
+        "hint": "art_term"
+      }]
+    },
+
+    "portrait": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["portrait", "portraits", "portraiture"],
+      "senses": [{
+        "domain": ["art", "photography", "painting"],
+        "weight": 0.95,
+        "syn_en": ["likeness", "headshot", "bust"],
+        "syn_ar": ["بورتريه", "صورة شخصية", "رسم شخصي"],
+        "related": ["face", "figure", "likeness", "headshot"],
+        "hint": "art_term"
+      }]
+    },
+
+    "landscape": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["landscape", "landscapes"],
+      "senses": [
+        {
+          "domain": ["art", "painting", "photography"],
+          "weight": 0.95,
+          "syn_en": ["scenery", "vista", "panorama"],
+          "syn_ar": ["منظر طبيعي", "مشهد", "بانوراما"],
+          "related": ["nature", "scenery", "sky", "mountain"],
+          "hint": "genre"
+        },
+        {
+          "domain": ["general", "design"],
+          "weight": 0.6,
+          "syn_en": ["orientation", "horizontal format"],
+          "syn_ar": ["وضع أفقي", "اتجاه أفقي"],
+          "related": ["orientation", "horizontal", "format"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+        "manga": {
+      "priority": "common",
+      "type": "medium",
+      "spellings": ["manga", "mangas", "マンガ"],
+      "senses": [{
+        "domain": ["manga", "japan", "comics"],
+        "weight": 1.0,
+        "syn_en": ["japanese comic", "japanese graphic novel"],
+        "syn_ar": ["مانغا", "قصص مصورة يابانية"],
+        "related": ["anime", "comic", "japan", "otaku"],
+        "hint": "medium"
+      }]
+    },
+
+    "shonen": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["shonen", "shounen", "少年"],
+      "senses": [{
+        "domain": ["anime", "manga", "demographic"],
+        "weight": 0.95,
+        "syn_en": ["boys manga", "young men anime"],
+        "syn_ar": ["شونين", "مانغا الفتيان"],
+        "related": ["naruto", "one piece", "action", "battle"],
+        "hint": "genre"
+      }]
+    },
+
+    "shojo": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["shojo", "shoujo", "少女"],
+      "senses": [{
+        "domain": ["anime", "manga", "demographic"],
+        "weight": 0.95,
+        "syn_en": ["girls manga", "young women anime"],
+        "syn_ar": ["شوجو", "مانغا الفتيات"],
+        "related": ["romance", "sailor moon", "magic girl"],
+        "hint": "genre"
+      }]
+    },
+
+    "seinen": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["seinen", "青年"],
+      "senses": [{
+        "domain": ["anime", "manga", "demographic"],
+        "weight": 0.9,
+        "syn_en": ["adult men manga"],
+        "syn_ar": ["سينين", "مانغا الرجال"],
+        "related": ["mature", "dark", "adult", "berserk"],
+        "hint": "genre"
+      }]
+    },
+
+    "josei": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["josei", "女性"],
+      "senses": [{
+        "domain": ["anime", "manga", "demographic"],
+        "weight": 0.9,
+        "syn_en": ["adult women manga"],
+        "syn_ar": ["جوسي", "مانغا النساء"],
+        "related": ["romance", "mature", "adult"],
+        "hint": "genre"
+      }]
+    },
+
+    "isekai": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["isekai", "異世界"],
+      "senses": [{
+        "domain": ["anime", "manga", "genre"],
+        "weight": 0.95,
+        "syn_en": ["another world", "transported to another world"],
+        "syn_ar": ["إيسيكاي", "عالم آخر"],
+        "related": ["fantasy", "reincarnation", "portal", "adventure"],
+        "hint": "genre"
+      }]
+    },
+
+    "mecha": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["mecha", "mechs", "メカ"],
+      "senses": [{
+        "domain": ["anime", "manga", "sci-fi"],
+        "weight": 0.95,
+        "syn_en": ["giant robot", "robot anime"],
+        "syn_ar": ["ميكا", "روبوت عملاق"],
+        "related": ["gundam", "evangelion", "robot", "pilot"],
+        "hint": "genre"
+      }]
+    },
+
+    "senpai": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["senpai", "sempai", "先輩"],
+      "senses": [{
+        "domain": ["anime", "manga", "japan"],
+        "weight": 0.95,
+        "syn_en": ["senior", "upperclassman"],
+        "syn_ar": ["سينباي", "زميل أكبر"],
+        "related": ["kohai", "school", "japan", "respect"],
+        "hint": "concept"
+      }]
+    },
+
+    "kawaii": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["kawaii", "kawai", "かわいい"],
+      "senses": [{
+        "domain": ["anime", "manga", "japan", "culture"],
+        "weight": 0.95,
+        "syn_en": ["cute", "adorable", "precious"],
+        "syn_ar": ["كاوايي", "لطيف", "جميل"],
+        "related": ["cute", "chibi", "japan", "culture"],
+        "hint": "concept"
+      }]
+    },
+
+    "otaku": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["otaku", "オタク"],
+      "senses": [{
+        "domain": ["anime", "manga", "japan", "subculture"],
+        "weight": 0.95,
+        "syn_en": ["fanatic", "enthusiast", "superfan"],
+        "syn_ar": ["أوتاكو", "مهووس الأنمي"],
+        "related": ["anime", "fandom", "nerd", "japan"],
+        "hint": "person_name"
+      }]
+    },
+
+    "nekomimi": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["nekomimi", "neko mimi", "猫耳"],
+      "senses": [{
+        "domain": ["anime", "manga", "costume"],
+        "weight": 0.9,
+        "syn_en": ["cat ears", "cat-eared"],
+        "syn_ar": ["نيكوميمي", "أذني قط", "آذان قطة"],
+        "related": ["catgirl", "cosplay", "kawaii", "cosplay"],
+        "hint": "art_term"
+      }]
+    },
+
+    "tsundere": {
+      "priority": "popular",
+      "type": "character_type",
+      "spellings": ["tsundere", "ツンデレ"],
+      "senses": [{
+        "domain": ["anime", "manga", "character"],
+        "weight": 0.95,
+        "syn_en": ["harsh outside sweet inside"],
+        "syn_ar": ["تسونديري", "قنفذ شوكي القلب"],
+        "related": ["anime", "character", "personality", "romance"],
+        "hint": "character_type"
+      }]
+    },
+
+    "yandere": {
+      "priority": "popular",
+      "type": "character_type",
+      "spellings": ["yandere", "ヤンデレ"],
+      "senses": [{
+        "domain": ["anime", "manga", "character", "psychological"],
+        "weight": 0.95,
+        "syn_en": ["obsessive lover", "crazy in love"],
+        "syn_ar": ["يانديري", "عاشق مهووس"],
+        "related": ["anime", "character", "psycho", "obsession"],
+        "hint": "character_type"
+      }]
+    },
+
+    "vampire": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["vampire", "vampyre", "vampir"],
+      "senses": [
+        {
+          "domain": ["horror", "film", "literature"],
+          "weight": 0.9,
+          "syn_en": ["undead", "nosferatu", "bloodsucker"],
+          "syn_ar": ["مصاص دماء", "فامباير", "العدو"],
+          "related": ["dracula", "blood", "immortal", "fangs"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["mythology", "european"],
+          "weight": 0.6,
+          "syn_en": ["strigoi", "upir", "revenant"],
+          "syn_ar": ["ستريغوي", "عفريت"],
+          "related": ["slavic", "romanian", "folk"],
+          "hint": "mythology"
+        },
+        {
+          "domain": ["animal", "nature"],
+          "weight": 0.3,
+          "syn_en": ["vampire bat"],
+          "syn_ar": ["خفاش مصاص الدماء"],
+          "related": ["bat", "desmodus"],
+          "hint": "animal"
+        }
+      ]
+    },
+
+    "mummy": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["mummy", "mummies"],
+      "senses": [
+        {
+          "domain": ["egypt", "archaeology", "history"],
+          "weight": 0.9,
+          "syn_en": ["embalmed body", "preserved corpse"],
+          "syn_ar": ["مومياء", "جسد محنّط"],
+          "related": ["egypt", "sarcophagus", "tomb", "pharaoh"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["horror", "film", "art"],
+          "weight": 0.5,
+          "syn_en": ["reanimated mummy", "undead mummy"],
+          "syn_ar": ["مومياء حية", "المومياء"],
+          "related": ["curse", "zombie", "horror"],
+          "hint": "creature"
+        }
+      ]
+    },
+
+    "dragon": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["dragon", "dragons"],
+      "senses": [
+        {
+          "domain": ["mythology", "fantasy", "western"],
+          "weight": 0.9,
+          "syn_en": ["wyrm", "drake", "fire-breather"],
+          "syn_ar": ["تنين", "دراغون"],
+          "related": ["fire", "wings", "treasure", "knight"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["mythology", "east-asian"],
+          "weight": 0.8,
+          "syn_en": ["eastern dragon", "long", "ryu"],
+          "syn_ar": ["تنين صيني", "التنين الشرقي"],
+          "related": ["china", "japan", "luck", "emperor"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["fantasy", "games"],
+          "weight": 0.7,
+          "syn_en": ["dragon lore", "dragon rider"],
+          "syn_ar": ["أسطورة التنين"],
+          "related": ["fantasy", "rpg", "dungeons"],
+          "hint": "mythology"
+        }
+      ]
+    },
+
+    "phoenix": {
+      "priority": "popular",
+      "type": "concept",
+      "spellings": ["phoenix", "phoenixes", "fenghuang"],
+      "senses": [
+        {
+          "domain": ["mythology", "greek"],
+          "weight": 0.9,
+          "syn_en": ["firebird", "immortal bird"],
+          "syn_ar": ["طائر الفينيق", "العنقاء"],
+          "related": ["fire", "rebirth", "ash", "immortal"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["mythology", "east-asian"],
+          "weight": 0.7,
+          "syn_en": ["fenghuang", "chinese phoenix", "ho-o"],
+          "syn_ar": ["فينغ هوانغ", "العنقاء الصينية"],
+          "related": ["china", "japan", "empress", "virtue"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["astronomy", "space"],
+          "weight": 0.5,
+          "syn_en": ["Phoenix constellation"],
+          "syn_ar": ["كوكبة العنقاء"],
+          "related": ["constellation", "star", "southern sky"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "kitsune": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["kitsune", "狐", "きつね"],
+      "senses": [{
+        "domain": ["mythology", "japan", "anime"],
+        "weight": 0.95,
+        "syn_en": ["fox spirit", "japanese fox", "nine-tailed fox"],
+        "syn_ar": ["كيتسونه", "روح الثعلب", "الثعلب الياباني"],
+        "related": ["japan", "shrine", "inari", "shape-shifter"],
+        "hint": "creature"
+      }]
+    },
+
+    "bastet": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["bastet", "bast", "باستت"],
+      "senses": [{
+        "domain": ["mythology", "egypt", "art"],
+        "weight": 0.95,
+        "syn_en": ["Bast", "cat goddess", "egyptian cat deity"],
+        "syn_ar": ["باستت", "الإلهة القطة", "ربة القطط"],
+        "related": ["egypt", "cat", "protector", "hieroglyph"],
+        "hint": "deity"
+      }]
+    },
+
+    "anubis": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["anubis", "أنوبيس"],
+      "senses": [{
+        "domain": ["mythology", "egypt", "art"],
+        "weight": 0.95,
+        "syn_en": ["Anpu", "jackal god", "weigher of hearts"],
+        "syn_ar": ["أنوبيس", "إله التحنيط"],
+        "related": ["egypt", "jackal", "afterlife", "mummification"],
+        "hint": "deity"
+      }]
+    },
+
+    "thor": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["thor", "Þór", "ثور"],
+      "senses": [
+        {
+          "domain": ["mythology", "norse"],
+          "weight": 0.95,
+          "syn_en": ["thunder god", "son of odin"],
+          "syn_ar": ["ثور", "إله الرعد"],
+          "related": ["norse", "mjolnir", "thunder", "asgard"],
+          "hint": "deity"
+        },
+        {
+          "domain": ["comics", "marvel", "film"],
+          "weight": 0.7,
+          "syn_en": ["marvel thor", "avengers thor"],
+          "syn_ar": ["ثور مارفل"],
+          "related": ["marvel", "avengers", "comics"],
+          "hint": "character"
+        }
+      ]
+    },
+
+    "odin": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["odin", "Óðinn", "أودين"],
+      "senses": [{
+        "domain": ["mythology", "norse"],
+        "weight": 0.95,
+        "syn_en": ["Allfather", "Woden", "father of gods"],
+        "syn_ar": ["أودين", "الأب الأكبر"],
+        "related": ["norse", "asgard", "valhalla", "ravens"],
+        "hint": "deity"
+      }]
+    },
+
+    "zeus": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["zeus", "Ζεύς", "زيوس"],
+      "senses": [{
+        "domain": ["mythology", "greek"],
+        "weight": 0.95,
+        "syn_en": ["king of gods", "thunderer"],
+        "syn_ar": ["زيوس", "ملك الآلهة"],
+        "related": ["greek", "olympus", "thunder", "hera"],
+        "hint": "deity"
+      }]
+    },
+
+    "hades": {
+      "priority": "popular",
+      "type": "deity",
+      "spellings": ["hades", "ᾍδης", "هاديس"],
+      "senses": [
+        {
+          "domain": ["mythology", "greek"],
+          "weight": 0.95,
+          "syn_en": ["Pluto", "god of underworld"],
+          "syn_ar": ["هاديس", "إله العالم السفلي"],
+          "related": ["greek", "underworld", "cerberus", "persephone"],
+          "hint": "deity"
+        },
+        {
+          "domain": ["mythology", "place"],
+          "weight": 0.8,
+          "syn_en": ["underworld", "realm of the dead"],
+          "syn_ar": ["العالم السفلي", "دار الموتى"],
+          "related": ["underworld", "death", "greek"],
+          "hint": "place"
+        }
+      ]
+    },
+
+    "medusa": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["medusa", "Μέδουσα", "ميدوسا"],
+      "senses": [
+        {
+          "domain": ["mythology", "greek"],
+          "weight": 0.95,
+          "syn_en": ["gorgon", "snake-haired woman"],
+          "syn_ar": ["ميدوسا", "الغورغونة"],
+          "related": ["greek", "gorgon", "snakes", "perseus"],
+          "hint": "creature"
+        },
+        {
+          "domain": ["animal", "nature"],
+          "weight": 0.4,
+          "syn_en": ["jellyfish genus"],
+          "syn_ar": ["قنديل البحر"],
+          "related": ["jellyfish", "ocean"],
+          "hint": "animal"
+        }
+      ]
+    },
+
+        "griffin": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["griffin", "griffon", "gryphon"],
+      "senses": [{
+        "domain": ["mythology", "fantasy", "european"],
+        "weight": 0.95,
+        "syn_en": ["gryphon", "griffon", "lion-eagle hybrid"],
+        "syn_ar": ["غريفين", "الغريفون"],
+        "related": ["lion", "eagle", "hybrid", "guardian"],
+        "hint": "creature"
+      }]
+    },
+
+    "unicorn": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["unicorn", "unicorns"],
+      "senses": [{
+        "domain": ["mythology", "fantasy", "european"],
+        "weight": 0.95,
+        "syn_en": ["horned horse", "one-horned horse"],
+        "syn_ar": ["وحيد القرن", "اليونيكورن"],
+        "related": ["horse", "horn", "magic", "purity"],
+        "hint": "creature"
+      }]
+    },
+
+    "elf": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["elf", "elves"],
+      "senses": [{
+        "domain": ["fantasy", "mythology", "european"],
+        "weight": 0.95,
+        "syn_en": ["elven being", "immortal humanoid"],
+        "syn_ar": ["إلف", "الجني", "قزم جميل"],
+        "related": ["tolkien", "forest", "immortal", "archer"],
+        "hint": "creature"
+      }]
+    },
+
+    "dwarf": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["dwarf", "dwarves", "dwarfs"],
+      "senses": [{
+        "domain": ["fantasy", "mythology", "norse"],
+        "weight": 0.95,
+        "syn_en": ["short humanoid", "dwarven being"],
+        "syn_ar": ["قزم", "الأقزام"],
+        "related": ["tolkien", "mine", "beard", "axe", "forge"],
+        "hint": "creature"
+      }]
+    },
+
+    "orc": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["orc", "orcs"],
+      "senses": [{
+        "domain": ["fantasy", "tolkien"],
+        "weight": 0.95,
+        "syn_en": ["goblinoid", "monster warrior"],
+        "syn_ar": ["أورك", "الوحش المحارب"],
+        "related": ["tolkien", "war", "monster", "horde"],
+        "hint": "creature"
+      }]
+    },
+
+    "goblin": {
+      "priority": "popular",
+      "type": "creature",
+      "spellings": ["goblin", "goblins"],
+      "senses": [{
+        "domain": ["fantasy", "mythology"],
+        "weight": 0.9,
+        "syn_en": ["small monster", "imp"],
+        "syn_ar": ["عفريت", "غوبلن"],
+        "related": ["cave", "mischief", "small", "green"],
+        "hint": "creature"
+      }]
+    },
+
+    "wizard": {
+      "priority": "popular",
+      "type": "character_type",
+      "spellings": ["wizard", "wizards", "sorcerer", "mage"],
+      "senses": [{
+        "domain": ["fantasy", "magic"],
+        "weight": 0.95,
+        "syn_en": ["sorcerer", "mage", "magician", "warlock"],
+        "syn_ar": ["ساحر", "الساحر", "المشعوذ"],
+        "related": ["magic", "wand", "spell", "robe", "hat"],
+        "hint": "character_type"
+      }]
+    },
+
+    "witch": {
+      "priority": "popular",
+      "type": "character_type",
+      "spellings": ["witch", "witches", "sorceress"],
+      "senses": [{
+        "domain": ["fantasy", "magic", "folklore"],
+        "weight": 0.95,
+        "syn_en": ["sorceress", "enchantress", "hag"],
+        "syn_ar": ["ساحرة", "العرافة"],
+        "related": ["magic", "broom", "cauldron", "spell"],
+        "hint": "character_type"
+      }]
+    },
+
+    "knight": {
+      "priority": "popular",
+      "type": "character_type",
+      "spellings": ["knight", "knights", "chevalier"],
+      "senses": [{
+        "domain": ["fantasy", "medieval", "chivalry"],
+        "weight": 0.95,
+        "syn_en": ["chevalier", "paladin", "cavalier"],
+        "syn_ar": ["فارس", "الفرسان"],
+        "related": ["armor", "sword", "chivalry", "castle", "honor"],
+        "hint": "character_type"
+      }]
+    },
+
+    "castle": {
+      "priority": "popular",
+      "type": "place",
+      "spellings": ["castle", "castles", "fortress"],
+      "senses": [{
+        "domain": ["fantasy", "medieval", "architecture"],
+        "weight": 0.95,
+        "syn_en": ["fortress", "citadel", "stronghold"],
+        "syn_ar": ["قلعة", "حصن", "القصر المحصن"],
+        "related": ["knight", "king", "medieval", "tower", "moat"],
+        "hint": "place"
+      }]
+    },
+
+    "spell": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["spell", "spells", "spellcasting"],
+      "senses": [
+        {
+          "domain": ["fantasy", "magic"],
+          "weight": 0.95,
+          "syn_en": ["incantation", "charm", "enchantment"],
+          "syn_ar": ["تعويذة", "سحر", "رقية"],
+          "related": ["magic", "wizard", "witch", "curse"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["language", "writing"],
+          "weight": 0.7,
+          "syn_en": ["write letters", "orthography"],
+          "syn_ar": ["تهجئة", "كتابة"],
+          "related": ["word", "letter", "language"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["time"],
+          "weight": 0.5,
+          "syn_en": ["period", "stretch", "interval"],
+          "syn_ar": ["فترة", "مدة"],
+          "related": ["time", "duration", "period"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "potion": {
+      "priority": "popular",
+      "type": "item",
+      "spellings": ["potion", "potions", "elixir"],
+      "senses": [{
+        "domain": ["fantasy", "magic"],
+        "weight": 0.95,
+        "syn_en": ["elixir", "brew", "magic drink"],
+        "syn_ar": ["جرعة", "إكسير", "شراب سحري"],
+        "related": ["magic", "alchemy", "cauldron", "witch"],
+        "hint": "item"
+      }]
+    },
+
+    "ship": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["ship", "shipping", "ships"],
+      "senses": [
+        {
+          "domain": ["fandom", "internet", "anime"],
+          "weight": 0.9,
+          "syn_en": ["relationship", "pairing", "couple"],
+          "syn_ar": ["شيب", "ثنائي", "علاقة"],
+          "related": ["otp", "canon", "fanfic", "couple"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["maritime", "transport"],
+          "weight": 0.7,
+          "syn_en": ["vessel", "boat", "craft"],
+          "syn_ar": ["سفينة", "قارب"],
+          "related": ["sea", "ocean", "sail", "boat"],
+          "hint": "item"
+        }
+      ]
+    },
+
+    "canon": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["canon", "canonical"],
+      "senses": [
+        {
+          "domain": ["fandom", "storytelling"],
+          "weight": 0.95,
+          "syn_en": ["official story", "authoritative content"],
+          "syn_ar": ["كانون", "الأحداث الرسمية"],
+          "related": ["fanon", "headcanon", "official", "source"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["religion"],
+          "weight": 0.6,
+          "syn_en": ["religious canon", "scripture"],
+          "syn_ar": ["القانون الديني", "الشرع"],
+          "related": ["bible", "church", "scripture"],
+          "hint": "concept"
+        },
+        {
+          "domain": ["photography", "equipment"],
+          "weight": 0.5,
+          "syn_en": ["canon camera"],
+          "syn_ar": ["كانون", "كاميرا كانون"],
+          "related": ["camera", "lens", "nikon"],
+          "hint": "brand"
+        }
+      ]
+    },
+
+    "fanon": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["fanon"],
+      "senses": [{
+        "domain": ["fandom"],
+        "weight": 0.95,
+        "syn_en": ["fan canon", "popular fan theory"],
+        "syn_ar": ["فانون", "الإجماع الفانزي"],
+        "related": ["canon", "headcanon", "fanfic", "theory"],
+        "hint": "concept"
+      }]
+    },
+
+    "headcanon": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["headcanon", "head canon"],
+      "senses": [{
+        "domain": ["fandom"],
+        "weight": 0.95,
+        "syn_en": ["personal canon", "personal theory"],
+        "syn_ar": ["هيدكانون", "التفسير الشخصي"],
+        "related": ["canon", "fanon", "fanfic"],
+        "hint": "concept"
+      }]
+    },
+
+    "otp": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["otp", "OTP", "one true pairing"],
+      "senses": [{
+        "domain": ["fandom", "internet"],
+        "weight": 0.95,
+        "syn_en": ["one true pairing", "favorite ship"],
+        "syn_ar": ["أو تي بي", "الثنائي المفضل"],
+        "related": ["ship", "couple", "fandom", "fanfic"],
+        "hint": "concept"
+      }]
+    },
+
+    "fanfic": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["fanfic", "fan fiction", "fan-fiction", "ff"],
+      "senses": [{
+        "domain": ["fandom", "writing"],
+        "weight": 0.95,
+        "syn_en": ["fan fiction", "amateur fiction"],
+        "syn_ar": ["قصة فانزية", "أدب الفانز"],
+        "related": ["fanart", "fandom", "ao3", "fanfiction.net"],
+        "hint": "work"
+      }]
+    },
+
+    "fanart": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["fanart", "fan art", "fan-art"],
+      "senses": [{
+        "domain": ["fandom", "art"],
+        "weight": 0.95,
+        "syn_en": ["fan artwork", "amateur illustration"],
+        "syn_ar": ["فن الفانز", "رسم الفانز"],
+        "related": ["fandom", "fanfic", "art", "deviantart"],
+        "hint": "work"
+      }]
+    },
+
+    "cosplay": {
+      "priority": "popular",
+      "type": "term",
+      "spellings": ["cosplay", "cosplayer", "cosplays"],
+      "senses": [{
+        "domain": ["fandom", "anime", "convention"],
+        "weight": 0.95,
+        "syn_en": ["costume play", "dressing as character"],
+        "syn_ar": ["كوسبلاي", "تقمص الشخصية"],
+        "related": ["costume", "convention", "anime", "comic-con"],
+        "hint": "concept"
+      }]
+    },
+
+    "fandom": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["fandom", "fandoms"],
+      "senses": [{
+        "domain": ["internet", "culture"],
+        "weight": 0.95,
+        "syn_en": ["fan community", "fan base"],
+        "syn_ar": ["جمهور الفانز", "مجتمع المعجبين"],
+        "related": ["fan", "community", "ship", "fanfic"],
+        "hint": "organization"
+      }]
+    },
+
+    "meme": {
+      "priority": "common",
+      "type": "concept",
+      "spellings": ["meme", "memes", "memetic"],
+      "senses": [{
+        "domain": ["internet", "culture"],
+        "weight": 0.95,
+        "syn_en": ["internet joke", "viral content"],
+        "syn_ar": ["ميم", "نكتة إنترنت"],
+        "related": ["viral", "internet", "joke", "trend"],
+        "hint": "concept"
+      }]
+    },
+
+    "rpg": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["rpg", "RPG", "role-playing game"],
+      "senses": [{
+        "domain": ["games", "video-games", "tabletop"],
+        "weight": 0.95,
+        "syn_en": ["role-playing game", "roleplaying"],
+        "syn_ar": ["لعبة تقمص أدوار", "آر بي جي"],
+        "related": ["dungeons", "dragons", "level", "character", "quest"],
+        "hint": "genre"
+      }]
+    },
+
+    "fps": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["fps", "FPS", "first-person shooter"],
+      "senses": [
+        {
+          "domain": ["games", "video-games"],
+          "weight": 0.95,
+          "syn_en": ["first-person shooter", "shooter game"],
+          "syn_ar": ["لعبة تصويب", "إف بي إس"],
+          "related": ["shooter", "call of duty", "doom", "counter-strike"],
+          "hint": "genre"
+        },
+        {
+          "domain": ["technology", "graphics"],
+          "weight": 0.4,
+          "syn_en": ["frames per second"],
+          "syn_ar": ["إطار في الثانية"],
+          "related": ["refresh rate", "performance", "graphics"],
+          "hint": "concept"
+        }
+      ]
+    },
+
+    "mmo": {
+      "priority": "popular",
+      "type": "genre",
+      "spellings": ["mmo", "MMO", "mmorpg", "massively multiplayer"],
+      "senses": [{
+        "domain": ["games", "video-games", "online"],
+        "weight": 0.95,
+        "syn_en": ["massively multiplayer online", "online rpg"],
+        "syn_ar": ["لعبة جماعية ضخمة", "إم إم أو"],
+        "related": ["online", "multiplayer", "world of warcraft", "guild"],
+        "hint": "genre"
+      }]
+    }
+  }
+}
+

@@ -1,4 +1,32 @@
-import { isCollection } from '../core/sections.js';
+import { isCollection, orderedPosts, postLink } from '../core/sections.js';
+import { postBlocks } from '../core/project-serializer.js';
+
+// Derive the card, search and feed fields from the same public content.
+export function publicPost(item) {
+  const blocks = [];
+  for (const block of postBlocks(item)) {
+    if (block.visible === false) continue;
+    if (block.type === 'text') {
+      if (block.text.trim()) blocks.push({ type: 'text', text: block.text });
+      continue;
+    }
+    if (!block.mediaId) continue;
+    const next = { type: block.type, mediaId: block.mediaId };
+    if (block.type === 'image') next.alt = block.alt || '';
+    if (block.type === 'video' && block.posterVisible !== false) next.posterId = block.posterId || '';
+    blocks.push(next);
+  }
+  const cover = blocks.find(b => b.type === 'image' || b.type === 'video');
+  const video = cover?.type === 'video' ? cover : null;
+  const image = blocks.find(b => b.type === 'image')?.mediaId || '';
+  // Old projects sometimes stored the poster in both fields.
+  const duplicatePoster = !Array.isArray(item.blocks) && image && video?.posterId === image;
+  return {
+    ...item, blocks: duplicatePoster ? blocks.filter(b => b.type !== 'image') : blocks,
+    description: blocks.filter(b => b.type === 'text').map(b => b.text).join('\n\n'),
+    image, video: video?.mediaId || '', videoThumb: video?.posterId || ''
+  };
+}
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -28,25 +56,45 @@ function resolveAuthor(item, options) {
   const admins = Array.isArray(options.admins) ? options.admins : [];
   const legacy = options.author || '';
   const siteLogo = options.siteLogo || '';
-  const adminResolver =
-    typeof options.adminResolver === 'function' ? options.adminResolver : null;
 
   if (item.authorId && admins.length > 0) {
     const admin = admins.find((a) => a.id === item.authorId);
     if (admin) {
-      let imageUrl = admin.image || '';
-      if (imageUrl && adminResolver) {
-        imageUrl = adminResolver(admin.image);
-      }
-      return { name: admin.name || '', image: imageUrl, rawImage: admin.image || '' };
+      return { name: admin.name || '', image: admin.image || '', admin: true };
     }
   }
-  if (legacy) return { name: legacy, image: siteLogo, rawImage: '' };
-  return { name: '', image: '', rawImage: '' };
+  if (legacy) return { name: legacy, image: siteLogo };
+  return { name: '', image: '' };
+}
+
+// Keep the body inert until its card is opened. A matching card URL can be
+// reused instead of embedding a large data URL twice in single-file exports.
+function renderBody(blocks, resolveMedia, resolveThumb, cover, cardSrc) {
+  const html = blocks.map(block => {
+    if (block.type === 'text') return `<p class="wcm-desc" dir="auto">${escapeHtml(block.text)}</p>`;
+    const src = resolveMedia?.(block.mediaId);
+    const same = block === cover && src && src === cardSrc;
+    const source = same ? 'data-from-card' : `data-src="${escapeHtml(src)}"`;
+    if (block.type === 'image') {
+      return `<img class="wcm-image" ${source} alt="${escapeHtml(block.alt)}" draggable="false" />`;
+    }
+    if (block.type === 'audio') {
+      return `<audio class="wcm-audio" ${source} controls preload="none"></audio>`;
+    }
+    if (block.type === 'video') {
+      const poster = block === cover ? '' :
+        (block.posterId && resolveThumb?.(block.posterId)) || '';
+      return `<video class="wcm-video" ${source}${poster ? ` poster="${escapeHtml(poster)}"` : ''} controls playsinline preload="metadata"></video>`;
+    }
+    return '';
+  }).join('');
+  return `<template class="card-content">${html}</template>`;
 }
 
 function renderItems(items, resolveMedia, options = {}) {
-  if (!items || items.length === 0) {
+  // Standalone calls can also supply an unprocessed section from a project.
+  items = (items || []).filter(item => item.visible !== false).map(publicPost);
+  if (items.length === 0) {
     return '<p class="empty">لا يوجد محتوى بعد.</p>';
   }
   const resolveThumb = options.resolveThumb || resolveMedia;
@@ -54,18 +102,24 @@ function renderItems(items, resolveMedia, options = {}) {
   return `
     <div class="grid">
       ${items
-        .map((item) => {
-          const fullSrc = item.image && resolveMedia ? resolveMedia(item.image) : '';
-          const thumbSrc =
-            item.image && resolveThumb ? resolveThumb(item.image) : fullSrc;
-
-          const imgHtml = thumbSrc
-            ? `<img class="card-image" src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(
-                item.title || ''
-              )}" loading="lazy" width="640" height="360" draggable="false" data-thumb-for="${escapeHtml(
-                item.image || ''
-              )}" />`
-            : '<div class="card-media-empty"></div>';
+        .map((item, index) => {
+          const blocks = item.blocks;
+          // An unlinked file must not prevent the next public visual from covering the card.
+          const cover = blocks.find(b =>
+            (b.type === 'image' || b.type === 'video') && resolveMedia?.(b.mediaId));
+          let cardSrc = '';
+          let mediaHtml = '';
+          if (cover?.type === 'video') {
+            cardSrc = resolveMedia(cover.mediaId);
+            const posterSrc = (cover.posterId && resolveThumb?.(cover.posterId)) ||
+              options.resolveThumb?.(cover.mediaId) || '';
+            mediaHtml = `<video class="card-video" src="${escapeHtml(cardSrc)}"${posterSrc ? ` poster="${escapeHtml(posterSrc)}"` : ''} preload="${posterSrc ? 'none' : 'metadata'}" playsinline muted data-video-for="${escapeHtml(cover.mediaId)}"></video><div class="card-video-play" aria-hidden="true">▶</div>`;
+          } else if (cover) {
+            const original = resolveMedia(cover.mediaId);
+            cardSrc = resolveThumb?.(cover.mediaId) || original;
+            const fallback = original === cardSrc ? '' : ` data-original="${escapeHtml(original)}"`;
+            mediaHtml = `<img class="card-image" src="${escapeHtml(cardSrc)}"${fallback} alt="${escapeHtml(cover.alt || item.title || '')}" loading="${index < 3 ? 'eager' : 'lazy'}" width="640" height="360" draggable="false" data-thumb-for="${escapeHtml(cover.mediaId)}" />`;
+          }
 
           const tags = Array.isArray(item.tags) ? item.tags.filter(Boolean) : [];
           const tagsHtml =
@@ -77,14 +131,14 @@ function renderItems(items, resolveMedia, options = {}) {
 
           const dateStr = formatDate(item.date);
           const dateHtml = dateStr
-            ? `<span class="card-date">${escapeHtml(dateStr)}</span>`
+            ? `<span class="card-date" dir="auto">${escapeHtml(dateStr)}</span>`
             : '';
 
           const author = resolveAuthor(item, options);
-          let authorImageSrc = '';
-          if (author.image && resolveMedia) {
-            authorImageSrc = resolveMedia(author.image);
-          }
+          const resolveAvatar = author.admin ? options.adminResolver : null;
+          const authorImageSrc = author.name && author.image
+            ? resolveAvatar?.(author.image) || resolveMedia?.(author.image) || ''
+            : '';
 
           let avatarHtml = '';
           if (author.name) {
@@ -100,25 +154,31 @@ function renderItems(items, resolveMedia, options = {}) {
           }
 
           const authorHtml = author.name
-            ? `<span class="card-author">${avatarHtml}<span class="author-name">${escapeHtml(
+            ? `<span class="card-author">${avatarHtml}<span class="author-name" dir="auto">${escapeHtml(
                 author.name
               )}</span></span>`
             : '';
 
           return `
-        <article class="card"
+        <article class="card${mediaHtml ? '' : ' card-text'}" role="button" tabindex="0" aria-haspopup="dialog"
           data-webby-card
+          data-post-id="${escapeHtml(item.id)}"
+          data-post-link="${escapeHtml(postLink(options.postPage || '', item))}"
+          data-section="${escapeHtml(options.sectionTitle || '')}"
           data-title="${escapeHtml(item.title || '')}"
           data-description="${escapeHtml(item.description || '')}"
-          data-image="${escapeHtml(fullSrc)}"
           data-tags="${escapeHtml(tags.join(','))}"
           data-date="${escapeHtml(dateStr)}"
           data-author="${escapeHtml(author.name)}"
           data-author-image="${escapeHtml(authorImageSrc)}">
-          <div class="card-media">${imgHtml}</div>
+          ${mediaHtml ? `<div class="card-media">${mediaHtml}</div>` : ''}
+          ${renderBody(blocks, resolveMedia, resolveThumb, cover, cardSrc)}
           <div class="card-body">
-            <h3 class="card-title">${escapeHtml(item.title || '')}</h3>
-            <p class="card-desc">${escapeHtml(item.description || '')}</p>
+            <div class="card-copy${avatarHtml ? ' has-avatar' : ''}">
+              ${!cover && blocks.some(b => b.type === 'audio') ? '<span class="card-sound" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m4-9v14m5-17v20m5-15v10m4-7v4"/></svg></span>' : ''}
+              <h3 class="card-title" dir="auto">${escapeHtml(item.title || '')}</h3>
+              <p class="card-desc" dir="auto">${escapeHtml(item.description || '')}</p>
+            </div>
             ${tagsHtml}
             <div class="card-meta">
               ${authorHtml}
@@ -170,9 +230,9 @@ export function renderSection(section, options = {}) {
 
   if (isCollection(type)) {
     return `
-      <section id="${section.id}" class="section section-${escapeHtml(type)}">
+      <section id="${section.id}" class="section section-collection section-${escapeHtml(type)}">
         <h2>${title}</h2>
-        ${renderItems(content.items, resolveMedia, options)}
+        ${renderItems(orderedPosts(content).slice(0, options.itemLimit), resolveMedia, { ...options, sectionTitle: section.title })}
       </section>`;
   }
 

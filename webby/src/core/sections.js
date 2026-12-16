@@ -1,3 +1,13 @@
+import { createId } from '../utils/id.js';
+
+export function newPostId() {
+  return globalThis.crypto?.randomUUID?.() || createId('post');
+}
+
+export function postLink(page, item) {
+  return page + '#post-' + encodeURIComponent(item.id);
+}
+
 export const SECTION_TYPES = {
   home: {
     label: 'Home',
@@ -72,6 +82,27 @@ export const SECTION_TYPES = {
     defaultContent: { title: 'Custom', items: [] }
   }
 };
+
+export function postSortMode(content) {
+  return ['oldest', 'manual'].includes(content.postSort) ? content.postSort : 'newest';
+}
+
+// Keep the original insertion sequence intact for same-day posts.
+export function orderedPosts(content) {
+  const items = content.items || [];
+  const mode = postSortMode(content);
+  if (mode === 'manual') {
+    return items.slice().sort((a, b) =>
+      (a.manualOrder ?? Number.MAX_SAFE_INTEGER) - (b.manualOrder ?? Number.MAX_SAFE_INTEGER));
+  }
+  const direction = mode === 'oldest' ? 1 : -1;
+  return items.map((item, index) => ({ item, index, time: Date.parse(item.date) }))
+    .sort((a, b) => {
+      const missing = Number.isNaN(a.time) - Number.isNaN(b.time);
+      return missing || direction * (a.time - b.time || a.index - b.index);
+    })
+    .map(entry => entry.item);
+}
 
 export function isCollection(type) {
   const def = SECTION_TYPES[type];

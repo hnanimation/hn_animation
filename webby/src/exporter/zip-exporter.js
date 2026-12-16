@@ -2,13 +2,15 @@ import { renderSite, collectUsedMediaIds } from '../renderer/site-renderer.js';
 import {
   getMedia,
   getAssetFilename,
+  getAssetPath,
+  isImageMedia,
   getThumbnailBlob,
-  resizeImage,
-  _setCurrentProjectRef
+  resizeImage
 } from '../core/media.js';
 import { downloadBlob } from './html-exporter.js';
-import { serializeProject } from '../core/project-serializer.js';
 import { buildFeed } from '../core/feed.js';
+import { preparePublication } from './wddp-exporter.js';
+import { publicationBase } from '../renderer/page-renderer.js';
 import {
   buildSiteManifest,
   buildSiteServiceWorker,
@@ -17,12 +19,66 @@ import {
   stripLiveServerInjection
 } from './site-pwa.js';
 
+// Compare only the public ZIPs selected by the owner. Never write old or
+// hidden paths into the exported site. Do not decompress media to list files.
+async function publicationIndex(file) {
+  if (!window.JSZip) throw new Error('تعذّر تحميل أداة قراءة الحزم.');
+  if (!file?.name.toLowerCase().endsWith('.zip')) {
+    throw new Error('اختر حزمة نشر ZIP. حزمة المشروع الخاصة ‎.webby تحتوي مواد غير منشورة.');
+  }
+  let zip;
+  try {
+    zip = await window.JSZip.loadAsync(file);
+  } catch {
+    throw new Error('تعذّرت قراءة حزمة ZIP. تحقّق من الملف.');
+  }
+  const configs = zip.file(/(^|\/)webby-config\.json$/);
+  if (configs.length !== 1) throw new Error('اختر حزمة تصدير لموقع Webby واحد.');
+  const config = configs[0];
+  const prefix = config.name.slice(0, -'webby-config.json'.length);
+  if (!zip.file(prefix + 'index.html') || !zip.file(prefix + 'webby-feed.json')) {
+    throw new Error('الحزمة لا تحتوي على صفحة الموقع وخلاصته.');
+  }
+  const paths = new Set();
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir || !entry.name.startsWith(prefix)) continue;
+    const path = entry.name.slice(prefix.length);
+    if ((entry.unsafeOriginalName && entry.unsafeOriginalName !== entry.name) ||
+        /[\u0000-\u001f\\]/.test(path) || path.startsWith('/')) {
+      throw new Error('في الحزمة مسار غير صالح. اختر ملف ZIP الأصلي من أداة البناء.');
+    }
+    if (path === 'webby-project.json' || path.startsWith('media/')) {
+      throw new Error('تحتوي الحزمة على ملفات المشروع الخاصة. تحقّق من أنها غير متاحة على الاستضافة.');
+    }
+    paths.add(path);
+  }
+  let address = '';
+  try {
+    if (config._data?.uncompressedSize > 1024 * 1024) throw new Error();
+    const info = JSON.parse(await config.async('string'));
+    address = publicationBase({ link: info.site_url });
+  } catch {
+    throw new Error('تعذّرت قراءة عنوان الموقع من إعدادات الحزمة.');
+  }
+  return { paths, address };
+}
+
+export async function comparePublications(previous, next) {
+  const oldSite = await publicationIndex(previous);
+  const newSite = await publicationIndex(next);
+  if (oldSite.address && newSite.address && oldSite.address !== newSite.address) {
+    throw new Error('عنوانا الموقع في الحزمتين مختلفان. اختر نسختين للموقع نفسه.');
+  }
+  return {
+    verified: Boolean(oldSite.address && newSite.address),
+    removed: [...oldSite.paths].filter(path => !newSite.paths.has(path)).sort()
+  };
+}
+
 export async function exportAsZip(project, onProgress) {
   if (!window.JSZip) {
     throw new Error('JSZip لم يتم تحميله.');
   }
-
-  _setCurrentProjectRef(project);
 
   const notify = (phase, current, total) => {
     if (typeof onProgress === 'function') {
@@ -44,7 +100,9 @@ export async function exportAsZip(project, onProgress) {
   const root = zip.folder(safeName);
 
   // ===== 1) thumbnails =====
+  // ملفات الإصدارات العامة لا تحتوي على فهرس المشروع الخاص أو وسائطه غير المنشورة.
   const usedIds = collectUsedMediaIds(project);
+  const published = new Set(usedIds);
   const thumbs = new Map();
   const total = usedIds.length;
 
@@ -65,49 +123,53 @@ export async function exportAsZip(project, onProgress) {
   notify('جاري تجهيز اللوكو والبانر...', total, total);
 
   const assets = root.folder('assets');
-  const adminFolder = assets.folder('admins');
-
-  if (project.meta?.logo) {
-    const res = await resizeImage(project.meta.logo, 184, 184, 0.92);
-    if (res) assets.file(`logo.${res.ext}`, res.blob);
+  const avatars = new Map();
+  async function saveImage(id, stem, width, height) {
+    if (!published.has(id) || !isImageMedia(getMedia(id))) return '';
+    const result = await resizeImage(id, width, height, 0.92);
+    if (!result) return '';
+    const path = `assets/${stem}.${result.ext}`;
+    root.file(path, result.blob);
+    return path;
   }
 
-  if (project.meta?.banner) {
-    const res = await resizeImage(project.meta.banner, 1600, 300, 0.92);
-    if (res) assets.file(`banner.${res.ext}`, res.blob);
+  const logoUrl = await saveImage(project.meta.logo, 'logo', 184, 184);
+  const bannerUrl = await saveImage(project.meta.banner, 'banner', 1600, 300);
+  for (const { image } of project.meta.admins || []) {
+    if (!image || avatars.has(image) || !published.has(image)) continue;
+    avatars.set(image, await saveImage(image, `admins/asset_${image}`, 88, 88));
   }
 
-  if (Array.isArray(project.meta?.admins)) {
-    const seen = new Set();
-    for (const admin of project.meta.admins) {
-      if (!admin.image || seen.has(admin.image)) continue;
-      seen.add(admin.image);
-      const res = await resizeImage(admin.image, 88, 88, 0.92);
-      if (res) {
-        adminFolder.file(`asset_${admin.image}.${res.ext}`, res.blob);
-      }
-    }
-  }
-
-  // ===== 3) بناء HTML/CSS/JS =====
   notify('جاري بناء الموقع...', total, total);
-  const site = renderSite(project, { exportAssets: true });
+  const resources = {
+    logoUrl,
+    bannerUrl,
+    resolveMedia: id => published.has(id) ? getAssetPath(id) : '',
+    adminResolver: id => avatars.get(id),
+    resolveThumb(id) {
+      if (thumbs.has(id)) return `assets/thumbs/asset_${id}.webp`;
+      // الصورة الصغيرة تستعمل الأصل، والفيديو بلا إطار صالح يُعرض دون poster.
+      return published.has(id) && isImageMedia(getMedia(id)) ? getAssetPath(id) : '';
+    }
+  };
+  const site = renderSite(project, resources);
 
   Object.entries(site).forEach(([name, content]) => {
     const clean = stripLiveServerInjection(content);
     root.file(name, clean);
   });
 
-  // ===== 4) webby-project.json =====
-  const data = serializeProject(project);
-  root.file('webby-project.json', JSON.stringify(data, null, 2));
+  // الخلاصة العامة فقط. يبقى webby-project.json داخل المجلد الخاص أو حزمة .webby.
+  const feed = buildFeed(project, resources);
+  root.file('webby-feed.json', JSON.stringify(feed, null, 2));
 
-  // ===== 5) webby-feed.json =====
-  try {
-    root.file('webby-feed.json', JSON.stringify(buildFeed(project), null, 2));
-  } catch (err) {
-    console.warn('[Webby] feed generation failed:', err);
-  }
+  notify('جاري تجهيز فهرس الموقع العام...', total, total);
+  const publication = await preparePublication(project, feed);
+  const descriptor = JSON.stringify(publication.manifest, null, 2);
+  root.file('wddp.json', descriptor);
+  root.file('.well-known/wddp.json', descriptor);
+  root.file('wddp/catalog.json', JSON.stringify(publication.catalog));
+  root.file('wddp/changes.json', JSON.stringify(publication.delta));
 
   // ===== 6) الوسائط الكاملة =====
   usedIds.forEach((id) => {
@@ -146,50 +208,27 @@ export async function exportAsZip(project, onProgress) {
   root.file('webby-config.json', configContent);
 
   // ===== 9) نسخ Webby إلى /webby/ =====
-  notify('جاري تجهيز Webby Lite...', 0, 32);
+  notify('جاري تجهيز Webby Lite...', 0, 0);
 
   const webbyFiles = await fetchWebbyFiles((current, count) => {
     notify('جاري تجهيز Webby Lite...', current, count);
   });
 
-  if (webbyFiles.size > 0) {
-    const webbyFolder = root.folder('webby');
-
-    // manifest.json داخل /webby/ — بنسخة معدّلة
-    const embeddedManifest = JSON.parse(manifestContent);
-    embeddedManifest.icons = embeddedManifest.icons.map((icon) => ({
-      ...icon,
-      src: icon.src.replace(/^assets\//, 'public/icons/')
-    }));
-    webbyFolder.file('manifest.json', JSON.stringify(embeddedManifest, null, 2));
-
-        // ملفات نصية + أيقونات
-    const webbyAssets = webbyFolder.folder('assets');
-
-    webbyFiles.forEach((content, path) => {
-      if (path.startsWith('__icon__')) {
-        const iconName = path.replace('__icon__', '');
-        assets.file(iconName, content);
-        const webbyIcons = webbyFolder.folder('public').folder('icons');
-        webbyIcons.file(iconName, content);
-        return;
-      }
-
-      // نظّف أي حقن من Live Server / إضافات المتصفح
-      const clean = stripLiveServerInjection(content);
-      webbyFolder.file(path, clean);
-    });
-
-    // Webby index.html — نسخة معدّلة لتعمل من /webby/
-    // (نستخدم نفس الملف لأن كل المسارات نسبية)
-    // لا شيء إضافي.
+  const webbyFolder = root.folder('webby');
+  for (const [path, content] of webbyFiles) {
+    if (path.startsWith('public/icons/')) {
+      assets.file(path.split('/').pop(), content);
+      webbyFolder.file(path, content);
+    } else {
+      webbyFolder.file(path, path.endsWith('.html') ? stripLiveServerInjection(content) : content);
+    }
   }
 
   // ===== 10) توليد ZIP =====
   notify('جاري ضغط الملف...', total, total);
   const blob = await zip.generateAsync({ type: 'blob' });
   downloadBlob(blob, `${safeName}.zip`);
+  await publication.remember();
 
-  _setCurrentProjectRef(null);
   notify('تم!', total, total);
 }

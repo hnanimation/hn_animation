@@ -1,9 +1,11 @@
+import { newPostId } from './sections.js';
 import { getAllMedia, getAssetFilename } from './media.js';
 
 export function serializeProject(project) {
   return {
     schemaVersion: project.schemaVersion || 1,
     webbyVersion: '0.1.0',
+    ...(typeof project.copyOfSite === 'string' ? { copyOfSite: project.copyOfSite } : {}),
     meta: project.meta,
     template: project.template,
     sections: project.sections,
@@ -13,6 +15,8 @@ export function serializeProject(project) {
       ext: m.ext,
       type: m.type,
       size: m.size,
+      isVideo: Boolean(m.isVideo),
+      isAudio: Boolean(m.isAudio),
       filename: getAssetFilename(m.id)
     }))
   };
@@ -61,11 +65,10 @@ function migrateMeta(meta) {
     ensureString(admin, 'image', '');
   });
 
-  // Network
-  if (!meta.network || typeof meta.network !== 'object') {
-    meta.network = { enabled: false };
-  } else {
-    ensureBool(meta.network, 'enabled', false);
+  // Ignore the old placeholder while preserving unrelated metadata.
+  if (meta.network && typeof meta.network === 'object') {
+    delete meta.network.enabled;
+    if (!Object.keys(meta.network).length) delete meta.network;
   }
 
   // GitLab
@@ -77,6 +80,42 @@ function migrateMeta(meta) {
   }
 
   return meta;
+}
+
+// Keep untouched legacy posts in their original format until a content edit.
+// An empty blocks array is deliberate and must never resurrect old content.
+export function postBlocks(item) {
+  if (Array.isArray(item.blocks)) return item.blocks;
+  const blocks = [];
+  if (item.video) {
+    blocks.push({
+      type: 'video', mediaId: item.video, visible: item.videoVisible !== false,
+      posterId: item.videoThumb || '', posterVisible: item.videoThumbVisible !== false
+    });
+  }
+  const image = { type: 'image', mediaId: item.image, visible: item.imageVisible !== false };
+  if (item.image && !item.video) blocks.push(image);
+  if (item.description) blocks.push({ type: 'text', text: item.description, visible: true });
+  if (item.image && item.video) blocks.push(image);
+  return blocks;
+}
+
+export function setPostBlocks(item, blocks) {
+  item.blocks = blocks;
+  // Avoid stale copies of private text or attachment references.
+  for (const key of ['description', 'image', 'video', 'videoThumb',
+    'imageVisible', 'videoVisible', 'videoThumbVisible']) delete item[key];
+}
+
+function validatePostBlocks(blocks) {
+  if (!Array.isArray(blocks) || blocks.some(block => {
+    if (!block || typeof block !== 'object') return true;
+    if (block.visible != null && typeof block.visible !== 'boolean') return true;
+    if (block.type === 'text') return typeof block.text !== 'string';
+    if (!['image', 'video', 'audio'].includes(block.type) || typeof block.mediaId !== 'string') return true;
+    return (block.posterId != null && typeof block.posterId !== 'string') ||
+      (block.posterVisible != null && typeof block.posterVisible !== 'boolean');
+  })) throw new Error('تعذّرت قراءة محتوى أحد المنشورات. تحقّق من إصدار المشروع وبنية المنشور.');
 }
 
 function migrateSection(section) {
@@ -103,12 +142,45 @@ function migrateSection(section) {
     items.forEach((item) => {
       if (!item || typeof item !== 'object') return;
       ensureString(item, 'title', '');
-      ensureString(item, 'description', '');
-      ensureString(item, 'image', '');
+      if (Object.hasOwn(item, 'blocks')) {
+        validatePostBlocks(item.blocks);
+      } else {
+        ensureString(item, 'description', '');
+        ensureString(item, 'image', '');
+        ensureString(item, 'video', '');
+        ensureString(item, 'videoThumb', '');
+      }
       ensureString(item, 'date', '');
       ensureString(item, 'authorId', '');
       ensureArray(item, 'tags');
     });
+  }
+}
+
+// Retain the former public feed key once for legacy posts. From here on the
+// key belongs to the post, independently of its position or visibility.
+function migratePostIds(sections) {
+  const used = new Set();
+  const pending = [];
+  for (const section of sections) {
+    if (!Array.isArray(section?.content?.items)) continue;
+    let visibleIndex = 0;
+    for (const item of section.content.items) {
+      if (!item || typeof item !== 'object') continue;
+      const legacy = item.visible === false ? '' : section.id + '-' + visibleIndex++;
+      if (typeof item.id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(item.id) && !used.has(item.id)) {
+        used.add(item.id);
+      } else {
+        pending.push({ item, legacy: item.id ? '' : legacy });
+      }
+    }
+  }
+  // Reserve existing IDs first, even when a legacy item appears before them.
+  for (const { item, legacy } of pending) {
+    let id = /^[a-zA-Z0-9_-]{1,128}$/.test(legacy) ? legacy : '';
+    while (!id || used.has(id)) id = newPostId();
+    item.id = id;
+    used.add(id);
   }
 }
 
@@ -130,6 +202,7 @@ function migrateProject(project) {
   // sections
   if (!Array.isArray(project.sections)) project.sections = [];
   project.sections.forEach(migrateSection);
+  migratePostIds(project.sections);
 
   return project;
 }
@@ -154,6 +227,7 @@ export function deserializeProject(data) {
   const project = {
     schemaVersion: data.schemaVersion,
     webbyVersion: data.webbyVersion || '0.1.0',
+    ...(typeof data.copyOfSite === 'string' ? { copyOfSite: data.copyOfSite } : {}),
     meta: data.meta || {},
     template: data.template || 'minimal',
     sections: Array.isArray(data.sections) ? data.sections : [],

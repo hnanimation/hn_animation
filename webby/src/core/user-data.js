@@ -17,7 +17,8 @@ const DEFAULT_DATA = {
   history: [],
   search_history: [],
   search_history_web: [],
-  seen_items: []
+  seen_items: [],
+  seen_by_source: {},
 };
 
 function load() {
@@ -103,7 +104,7 @@ export function removeSearchHistory(query, scope = 'default') {
   const data = load();
   const key = scope === 'web' ? 'search_history_web' : 'search_history';
   let list = Array.isArray(data[key]) ? data[key] : [];
-  list = list.filter((item) => item !== q);
+  list = list.filter((item) => item.toLowerCase() !== q.toLowerCase());  // ✅ case-insensitive
   data[key] = list;
   save(data);
   return list;
@@ -119,7 +120,7 @@ export function clearSearchHistory(scope = 'default') {
 
 /* ============ Seen Items (Discovery History) ============ */
 
-const MAX_SEEN = 2000;
+const MAX_SEEN = 5000;
 
 export function getSeenItems() {
   const data = load();
@@ -128,24 +129,20 @@ export function getSeenItems() {
 
 export function isSeen(id) {
   if (!id) return false;
-  const list = getSeenItems();
-  return list.includes(String(id));
+  return _getSeenSet().has(String(id));
 }
 
 export function markAsSeen(id) {
   const s = String(id || '').trim();
   if (!s) return;
-
   const data = load();
   let list = Array.isArray(data.seen_items) ? data.seen_items : [];
-
   if (list.includes(s)) return;
-
   list.push(s);
   if (list.length > MAX_SEEN) list = list.slice(-MAX_SEEN);
-
   data.seen_items = list;
   save(data);
+  _invalidateSeenCache();
 }
 
 export function markManyAsSeen(ids) {
@@ -169,7 +166,100 @@ export function markManyAsSeen(ids) {
 export function clearSeenItems() {
   const data = load();
   data.seen_items = [];
+  data.seen_by_source = {};
   save(data);
+  _invalidateSeenCache();
+}
+
+/* ============ Multi-Criteria Novelty Matching ============ */
+
+let _seenCache = null;
+
+function _invalidateSeenCache() {
+  _seenCache = null;
+}
+
+function _getSeenSet() {
+  if (!_seenCache) {
+    const data = load();
+    const arr = Array.isArray(data.seen_items) ? data.seen_items : [];
+    _seenCache = new Set(arr.filter(k => !String(k).startsWith('t:')));
+  }
+  return _seenCache;
+}
+
+export function normalizeForMatch(text) {
+  return String(text || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[\u064B-\u0652]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .trim();
+}
+
+export function itemSeen(item) {
+  if (!item) return false;
+  const seen = _getSeenSet();
+  if (item.id && seen.has(String(item.id))) return true;
+  if (item.original_url && seen.has('url:' + item.original_url)) return true;
+  if (item.title && item.connector_id) {
+    const norm = normalizeForMatch(item.title);
+    if (norm && norm.length >= 12 && norm.includes(' ') && seen.has('ts:' + item.connector_id + ':' + norm)) return true;
+  }
+  return false;
+}
+
+export function markItemSeen(item) {
+  if (!item) return;
+  const data = load();
+  let list = Array.isArray(data.seen_items) ? data.seen_items : [];
+  const set = new Set(list);
+  let changed = false;
+  const add = (key) => {
+    if (key && !set.has(key)) { set.add(key); list.push(key); changed = true; }
+  };
+  if (item.id) add(String(item.id));
+  if (item.original_url) add('url:' + item.original_url);
+  if (item.title && item.connector_id) {
+    const norm = normalizeForMatch(item.title);
+    if (norm && norm.length >= 12 && norm.includes(' ')) add('ts:' + item.connector_id + ':' + norm);
+  }
+  if (!changed) return;
+  if (list.length > MAX_SEEN) list = list.slice(-MAX_SEEN);
+  data.seen_items = list;
+  if (item.connector_id) {
+    if (!data.seen_by_source) data.seen_by_source = {};
+    const src = data.seen_by_source[item.connector_id] || [];
+    if (item.id && !src.includes(String(item.id))) {
+      src.push(String(item.id));
+      if (src.length > 2000) src.splice(0, src.length - 2000);
+      data.seen_by_source[item.connector_id] = src;
+    }
+  }
+  save(data);
+  _invalidateSeenCache();
+}
+
+export function clearSeenForSource(sourceId) {
+  const data = load();
+  const ids = (data.seen_by_source?.[sourceId]) || [];
+  if (ids.length === 0) return data.seen_items || [];
+  const idSet = new Set(ids);
+  data.seen_items = (data.seen_items || []).filter(entry => !idSet.has(entry));
+  delete data.seen_by_source[sourceId];
+  save(data);
+  _invalidateSeenCache();
+  return data.seen_items;
+}
+
+export function clearAllSeen() {
+  return clearSeenItems();
+}
+
+export function getSeenBySource() {
+  const data = load();
+  return data.seen_by_source || {};
 }
 
 export function exportUserData() {

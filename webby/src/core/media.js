@@ -19,6 +19,20 @@ const SKIP_TYPES = [
   'image/webp'
 ];
 
+/* ============ إعدادات الفيديو ============ */
+export const VIDEO_MAX_MB = 25;
+export const VIDEO_MAX_BYTES = VIDEO_MAX_MB * 1024 * 1024;
+export const VIDEO_EXTS = ['mp4', 'webm', 'ogg', 'ogv'];
+const AUDIO_TYPES = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg',
+  oga: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac', webm: 'audio/webm'
+};
+export const MEDIA_ACCEPT = {
+  image: 'image/*',
+  video: 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogg,.ogv',
+  audio: Object.keys(AUDIO_TYPES).map(ext => '.' + ext).join(',')
+};
+
 function shouldSkipCompression(file) {
   if (!file.type.startsWith('image/')) return true;
   if (SKIP_TYPES.includes(file.type)) return true;
@@ -42,10 +56,100 @@ function loadImageElement(file) {
   });
 }
 
+/**
+ * يُحمّل فيديو وينتقل إلى الثانية المطلوبة. يُرجع { video, url } أو null.
+ */
+function loadVideoElement(file, atSec = 1) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+
+    let resolved = false;
+    const finish = (ok) => {
+      if (resolved) return;
+      resolved = true;
+      if (!ok) URL.revokeObjectURL(url);
+      resolve(ok ? { video, url } : null);
+    };
+
+    video.addEventListener('loadedmetadata', () => {
+      const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : 5;
+      const target = Math.min(Math.max(0.1, atSec), Math.max(0.1, duration - 0.1));
+      video.currentTime = target;
+    }, { once: true });
+
+    video.addEventListener('seeked', () => {
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        let done = false;
+        const finishOnce = () => {
+          if (done) return;
+          done = true;
+          finish(true);
+        };
+        video.requestVideoFrameCallback(finishOnce);
+        setTimeout(finishOnce, 500);
+      } else {
+        setTimeout(() => finish(true), 150);
+      }
+    }, { once: true });
+
+    video.addEventListener('error', () => finish(false), { once: true });
+
+    setTimeout(() => finish(false), 10000);
+
+    video.src = url;
+  });
+}
+
+/**
+ * يستخرج إطارًا من فيديو كـ Blob (WebP) — يُرجع Blob أو null.
+ */
+async function extractVideoFrame(blob, atSec = 1, maxSize = 480) {
+  const loaded = await loadVideoElement(blob, atSec);
+  if (!loaded) return null;
+  const { video, url } = loaded;
+
+  try {
+    const vw = video.videoWidth || 0;
+    const vh = video.videoHeight || 0;
+    if (!vw || !vh) return null;
+
+    // انتظار إضافي لضمان paint الإطار
+    await new Promise((r) => setTimeout(r, 120));
+
+    let w = vw;
+    let h = vh;
+    if (w > maxSize || h > maxSize) {
+      const ratio = Math.min(maxSize / w, maxSize / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(video, 0, 0, w, h);
+
+    return await canvasToBlob(canvas, 'image/webp', 0.78);
+  } catch (err) {
+    console.warn('[Webby] extractVideoFrame failed:', err);
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function canvasToBlob(canvas, type, quality) {
   return new Promise((resolve) => {
     try {
-      canvas.toBlob((b) => resolve(b), type, quality);
+      canvas.toBlob((b) => resolve(b?.type === type ? b : null), type, quality);
     } catch (err) {
       console.warn('[Webby] toBlob error:', err);
       resolve(null);
@@ -53,13 +157,12 @@ function canvasToBlob(canvas, type, quality) {
   });
 }
 
-async function compressImage(file) {
+async function compressImage(file, img) {
   if (shouldSkipCompression(file)) return file;
 
   try {
     console.log('[Webby] compressing:', file.name, file.size, 'bytes');
 
-    const img = await loadImageElement(file);
     let width = img.naturalWidth || img.width;
     let height = img.naturalHeight || img.height;
 
@@ -129,8 +232,31 @@ async function compressImage(file) {
 
 /* ============ Media API ============ */
 
+export function isImageMedia(media) {
+  return !!media && !media.isVideo && !media.isAudio && !!media.type?.startsWith('image/');
+}
+
+export function matchesMedia(media, type) {
+  if (type === 'image') return isImageMedia(media);
+  if (type === 'video') return !!media?.isVideo;
+  if (type === 'audio') return !!media?.isAudio;
+  return false;
+}
+
 export async function addMedia(file) {
-  const processed = await compressImage(file);
+  if (!file?.size) throw new Error('ملف الصورة فارغ.');
+  if (!file.type.startsWith('image/') || !/\.[a-z0-9]+$/i.test(file.name) ||
+      VIDEO_EXTS.includes(file.name.split('.').pop().toLowerCase()) ||
+      Object.hasOwn(AUDIO_TYPES, file.name.split('.').pop().toLowerCase())) {
+    throw new Error('اختر ملف صورة بامتداد صالح.');
+  }
+  let image;
+  try {
+    image = await loadImageElement(file);
+  } catch {
+    throw new Error('تعذّرت قراءة الصورة. قد تكون تالفة أو بصيغة لا يدعمها المتصفح.');
+  }
+  const processed = await compressImage(file, image);
   const wasCompressed = processed !== file;
 
   const id = 'media_' + Math.random().toString(36).slice(2, 10);
@@ -147,62 +273,122 @@ export async function addMedia(file) {
     size: processed.size,
     originalSize: file.size,
     originalName: file.name,
-    wasCompressed
+    wasCompressed,
+    isVideo: false
   };
 
   mediaStore.set(id, safe);
   return id;
 }
 
-/**
- * إضافة وسائط بـ id معروف (للتحميل من ZIP / مجلد).
- * يحاول الضغط إذا لم تكن الصورة مضغوطة أصلًا.
- */
-export async function addMediaWithId(id, blob, meta = {}) {
-  const name = meta.name || blob.name || `media_${id}`;
+/* ============ Video API ============ */
 
-  // حوّل الـ Blob إلى File ليتمكن compressImage من العمل
-  let file;
-  if (blob instanceof File) {
-    file = blob;
-  } else {
-    try {
-      file = new File([blob], name, {
-        type: blob.type || meta.type || 'application/octet-stream'
-      });
-    } catch {
-      // متصفحات قديمة قد لا تدعم File constructor
-      file = blob;
-      file.name = name;
+// A video element also decodes audio. Check whether a shared container
+// (WebM or Ogg) actually has a visual track before accepting it.
+function validatePlayable(file, audioOnly = false) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const timeout = setTimeout(() => finish(false), 12000);
+    function finish(ok) {
+      clearTimeout(timeout);
+      video.onloadeddata = video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+      if (ok) resolve();
+      else reject(new Error(audioOnly
+        ? 'تعذّر تشغيل الملف كصوت. اختر ملفاً صوتياً بترميز يدعمه متصفحك.'
+        : 'تعذّر عرض الفيديو. تحقّق من الملف أو جرّب ترميزاً يدعمه متصفحك.'));
     }
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.onerror = () => finish(false);
+    video.onloadeddata = () => finish(audioOnly
+      ? video.videoWidth === 0 && video.videoHeight === 0
+      : video.videoWidth > 0 && video.videoHeight > 0);
+    video.src = url;
+  });
+}
+
+export async function addVideo(file) {
+  if (!file?.name || !file.size) throw new Error('ملف الفيديو فارغ أو غير صالح.');
+
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (!VIDEO_EXTS.includes(ext)) {
+    throw new Error('الصيغ المدعومة: MP4، WebM، OGG فقط.');
+  }
+  if (file.size > VIDEO_MAX_BYTES) {
+    throw new Error(
+      `حجم الفيديو (${(file.size / 1024 / 1024).toFixed(1)}MB) يتجاوز ${VIDEO_MAX_MB}MB — اضغطه أولًا.`
+    );
   }
 
-  let processed = file;
-  if (file.type && file.type.startsWith('image/')) {
-    processed = await compressImage(file);
+  const type = ext === 'ogv' ? 'video/ogg' : 'video/' + ext;
+  if (file.type !== type) file = new File([file], file.name, { type });
+  await validatePlayable(file);
+  return storePlayable(file, ext, 'video');
+}
+
+export async function addAudio(file) {
+  if (!file?.name || !file.size) throw new Error('ملف الصوت فارغ أو غير صالح.');
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!Object.hasOwn(AUDIO_TYPES, ext)) {
+    throw new Error('اختر صوتاً بصيغة MP3 أو M4A أو WAV أو OGG أو Opus أو AAC أو FLAC أو WebM.');
   }
+  const type = AUDIO_TYPES[ext];
+  if (file.type !== type) file = new File([file], file.name, { type });
+  await validatePlayable(file, true);
+  return storePlayable(file, ext, 'audio');
+}
 
-  const url = URL.createObjectURL(processed);
-  const ext = (
-    processed.name?.split('.').pop() ||
-    meta.ext ||
-    'bin'
-  ).toLowerCase();
-
-  const safe = {
-    id,
-    name: processed.name || name,
-    type: processed.type || blob.type || 'application/octet-stream',
-    ext,
-    blob: processed,
-    url,
-    size: processed.size,
-    originalSize: file.size || blob.size,
-    wasCompressed: processed !== file
-  };
-
-  mediaStore.set(id, safe);
+function storePlayable(file, ext, kind) {
+  const id = kind + '_' + Math.random().toString(36).slice(2, 10);
+  mediaStore.set(id, {
+    id, name: file.name, type: file.type, ext, blob: file,
+    url: URL.createObjectURL(file), size: file.size,
+    originalSize: file.size, originalName: file.name, wasCompressed: false,
+    isVideo: kind === 'video', isAudio: kind === 'audio'
+  });
   return id;
+}
+
+// استعادة الملفات كما حُفظت، دون ضغطها ثانية أو استبدالها بمصغرات.
+function restoredMedia(id, blob, meta) {
+  const name = meta.name || blob.name || `media_${id}`;
+  const type = meta.type || blob.type || 'application/octet-stream';
+  const ext = (meta.ext || name.split('.').pop() || 'bin').toLowerCase();
+  const isAudio = Boolean(meta.isAudio) || (!meta.isVideo && type.startsWith('audio/'));
+  const file = new File([blob], name, { type });
+  return {
+    id, name, type, ext, blob: file, url: URL.createObjectURL(file),
+    size: file.size, originalSize: file.size, wasCompressed: false,
+    isAudio,
+    isVideo: !isAudio && (Boolean(meta.isVideo) || type.startsWith('video/') || VIDEO_EXTS.includes(ext))
+  };
+}
+
+export async function addMediaWithId(id, blob, meta = {}) {
+  const next = restoredMedia(id, blob, meta);
+  removeMedia(id);
+  mediaStore.set(id, next);
+  return id;
+}
+
+export function replaceMedia(records) {
+  const staged = new Map();
+  try {
+    for (const { entry, blob } of records) {
+      if (staged.has(entry.id)) throw new Error('يوجد معرّف وسائط مكرر في المشروع.');
+      staged.set(entry.id, restoredMedia(entry.id, blob, entry));
+    }
+  } catch (err) {
+    staged.forEach((m) => URL.revokeObjectURL(m.url));
+    throw err;
+  }
+  clearAllMedia();
+  staged.forEach((m, id) => mediaStore.set(id, m));
 }
 
 export function getMedia(id) {
@@ -261,7 +447,18 @@ export function clearAllMedia() {
 
 export async function getThumbnail(mediaId, maxSize = 400) {
   const m = getMedia(mediaId);
-  if (!m) return null;
+  if (!m || m.isAudio) return null;
+
+  // فيديو: استخرج إطارًا
+  if (m.isVideo) {
+    const cacheKey = `${mediaId}_${maxSize}`;
+    if (THUMB_CACHE.has(cacheKey)) return THUMB_CACHE.get(cacheKey);
+    const frameBlob = await extractVideoFrame(m.blob, 1, maxSize);
+    if (!frameBlob) return m.url;
+    const url = URL.createObjectURL(frameBlob);
+    THUMB_CACHE.set(cacheKey, url);
+    return url;
+  }
 
   if (
     m.blob.type === 'image/svg+xml' ||
@@ -324,21 +521,17 @@ if (typeof window !== 'undefined') {
 
 /* ============ Thumbnail for export ============ */
 
-export function getThumbPath(id) {
-  const m = getMedia(id);
-  if (!m) return '';
-  if (m.blob.type === 'image/svg+xml' || m.blob.type === 'image/gif') {
-    return getAssetPath(id);
-  }
-  return `assets/thumbs/asset_${m.id}.webp`;
-}
-
 export async function getThumbnailBlob(id, maxSize = 480) {
   const m = getMedia(id);
-  if (!m) return null;
+  if (!m || m.isAudio) return null;
+
+  // فيديو: استخرج إطارًا
+  if (m.isVideo) {
+    return await extractVideoFrame(m.blob, 1, maxSize);
+  }
 
   if (m.blob.type === 'image/svg+xml' || m.blob.type === 'image/gif') {
-    return null; // لا نولّد، الأصلية تُستخدم
+    return null;
   }
 
   try {
@@ -372,29 +565,6 @@ export async function getThumbnailBlob(id, maxSize = 480) {
 }
 /* ============ Export paths + resize ============ */
 
-export function getLogoExportPath() {
-  const m = getMedia(getCurrentLogoId());
-  if (!m) return '';
-  if (m.blob.type === 'image/svg+xml') return 'assets/logo.svg';
-  return 'assets/logo.webp';
-}
-
-export function getBannerExportPath() {
-  const m = getMedia(getCurrentBannerId());
-  if (!m) return '';
-  if (m.blob.type === 'image/svg+xml') return 'assets/banner.svg';
-  return 'assets/banner.webp';
-}
-
-export function getAdminExportPath(id) {
-  const m = getMedia(id);
-  if (!m) return '';
-  if (m.blob.type === 'image/svg+xml') {
-    return `assets/admins/asset_${id}.svg`;
-  }
-  return `assets/admins/asset_${id}.webp`;
-}
-
 /**
  * يصغّر صورة إلى أبعاد قصوى محددة.
  * يعيد:
@@ -404,7 +574,7 @@ export function getAdminExportPath(id) {
  */
 export async function resizeImage(mediaId, maxW, maxH, quality = 0.85) {
   const m = getMedia(mediaId);
-  if (!m) return null;
+  if (!isImageMedia(m)) return null;
 
   // SVG: نعيد الأصل كما هو
   if (m.blob.type === 'image/svg+xml') {
@@ -447,21 +617,11 @@ export async function resizeImage(mediaId, maxW, maxH, quality = 0.85) {
       return { blob: m.blob, ext: m.ext };
     }
 
-    return { blob, ext: 'webp' };
+    return { blob, ext: blob.type === 'image/png' ? 'png' : 'webp' };
   } catch (err) {
     console.warn('[Webby] resize failed:', mediaId, err);
     return { blob: m.blob, ext: m.ext };
   }
 }
 
-/* مساعد داخلي: نحتاج meta للوصول إلى logo/banner id */
-let _currentProjectRef = null;
-export function _setCurrentProjectRef(project) {
-  _currentProjectRef = project;
-}
-function getCurrentLogoId() {
-  return _currentProjectRef?.meta?.logo || '';
-}
-function getCurrentBannerId() {
-  return _currentProjectRef?.meta?.banner || '';
-}
+

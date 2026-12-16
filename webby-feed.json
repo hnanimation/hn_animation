@@ -3,6 +3,7 @@
   "generator": "Webby",
   "site": {
     "name": "hn_animation",
+    "url": "https://hnanimation.github.io/hn_animation/",
     "description": "هذا مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة فنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي اكتب نبذة عنك هنا.هذا \nمثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية\nفنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي",
     "language": "ar",
     "direction": "rtl"
@@ -11,49 +12,188 @@
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-0",
-      "title": "تصميم شخصية وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث",
-      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
+      "id": "portfolio-20-10",
+      "creator": "yasmen",
+      "title": "",
+      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
       "tags": [
+        "مسيقى",
+        "مجاني"
+      ],
+      "date": "2026-12-15",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-10",
+      "image": "media_d86p2s09",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_d86p2s09.jpg",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_d86p2s09.webp",
+      "block_order": [
+        "image",
+        "audio",
+        "video",
+        "text",
+        "image"
+      ],
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_d86p2s09.jpg",
+          "mimeType": "image/jpeg",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_d86p2s09.webp"
+        },
+        {
+          "type": "audio",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_audio_ahim4tj9.wav",
+          "mimeType": "audio/wav"
+        },
+        {
+          "type": "video",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_video_5egc6t7b.mp4",
+          "mimeType": "video/mp4",
+          "poster": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_video_5egc6t7b.webp"
+        },
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_la81n57x.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_la81n57x.webp"
+        }
+      ]
+    },
+    {
+      "type": "portfolio",
+      "sectionTitle": "Portfolio",
+      "id": "portfolio-20-9",
+      "creator": "artist g",
+      "title": "",
+      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
+      "tags": [],
+      "date": "2026-12-15",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-9",
+      "image": "",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_video_5egc6t7b.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_video_5egc6t7b.webp",
+      "block_order": [
+        "video",
+        "text"
+      ],
+      "media": [
+        {
+          "type": "video",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_video_5egc6t7b.mp4",
+          "mimeType": "video/mp4",
+          "poster": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_video_5egc6t7b.webp"
+        }
+      ]
+    },
+    {
+      "type": "portfolio",
+      "sectionTitle": "Portfolio",
+      "id": "portfolio-20-8",
+      "creator": "artist g",
+      "title": "شخصية رجل",
+      "description": "",
+      "tags": [
+        "رجل",
         "تصميم شخصيات"
       ],
-      "image": "media_la81n57x",
-      "page": "portfolio.html"
+      "date": "2026-09-29",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-8",
+      "image": "media_dez2zsyw",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_dez2zsyw.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dez2zsyw.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_dez2zsyw.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dez2zsyw.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-1",
-      "title": "تصميم فتاة",
-      "description": "وصف تصميم الفتاة كما تحب ان توصف التصميم",
-      "tags": [],
-      "image": "media_8e1jfuwj",
-      "page": "portfolio.html"
-    },
-    {
-      "type": "portfolio",
-      "sectionTitle": "Portfolio",
-      "id": "portfolio-20-2",
-      "title": "رسم خلفية",
+      "id": "portfolio-20-7",
+      "creator": "artist g",
+      "title": "",
       "description": "",
       "tags": [],
-      "image": "media_x3n60jgw",
-      "page": "portfolio.html"
+      "date": "2026-09-29",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-7",
+      "image": "media_f1xtdpiv",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_f1xtdpiv.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_f1xtdpiv.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_f1xtdpiv.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_f1xtdpiv.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-3",
-      "title": "فان ارت لبو شخصية من فلم كونفو باندا",
+      "id": "portfolio-20-6",
+      "creator": "artist g",
+      "title": "فان ارت فتيات القوة",
+      "description": "",
+      "tags": [
+        "powerful girls"
+      ],
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-6",
+      "image": "media_dgc6q1f7",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_dgc6q1f7.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dgc6q1f7.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_dgc6q1f7.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dgc6q1f7.webp"
+        }
+      ]
+    },
+    {
+      "type": "portfolio",
+      "sectionTitle": "Portfolio",
+      "id": "portfolio-20-5",
+      "creator": "artist g",
+      "title": "تصميم طبيبة مستقبلية",
       "description": "",
       "tags": [],
-      "image": "media_q1b6otwb",
-      "page": "portfolio.html"
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-5",
+      "image": "media_nt75z5es",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_nt75z5es.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_nt75z5es.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_nt75z5es.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_nt75z5es.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
       "id": "portfolio-20-4",
+      "creator": "hassan",
       "title": "رسم نادل ستايل الانمي",
       "description": "",
       "tags": [
@@ -67,58 +207,223 @@
         "manga",
         "manhow"
       ],
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-4",
       "image": "media_x8tglaz0",
-      "page": "portfolio.html"
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_x8tglaz0.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_x8tglaz0.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_x8tglaz0.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_x8tglaz0.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-5",
-      "title": "تصميم طبيبة مستقبلية",
+      "id": "portfolio-20-3",
+      "creator": "artist g",
+      "title": "فان ارت لبو شخصية من فلم كونفو باندا",
       "description": "",
       "tags": [],
-      "image": "media_nt75z5es",
-      "page": "portfolio.html"
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-3",
+      "image": "media_q1b6otwb",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_q1b6otwb.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_q1b6otwb.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_q1b6otwb.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_q1b6otwb.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-6",
-      "title": "فان ارت فتيات القوة",
+      "id": "portfolio-20-2",
+      "creator": "yasmen",
+      "title": "رسم خلفية",
       "description": "",
-      "tags": [
-        "powerful girls"
+      "tags": [],
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-2",
+      "image": "media_x3n60jgw",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_x3n60jgw.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_x3n60jgw.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_x3n60jgw.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_x3n60jgw.webp"
+        }
+      ]
+    },
+    {
+      "type": "portfolio",
+      "sectionTitle": "Portfolio",
+      "id": "portfolio-20-1",
+      "creator": "artist g",
+      "title": "تصميم فتاة",
+      "description": "وصف تصميم الفتاة كما تحب ان توصف التصميم",
+      "tags": [],
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-1",
+      "image": "media_8e1jfuwj",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_8e1jfuwj.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_8e1jfuwj.webp",
+      "block_order": [
+        "image",
+        "text"
       ],
-      "image": "media_dgc6q1f7",
-      "page": "portfolio.html"
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_8e1jfuwj.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_8e1jfuwj.webp"
+        }
+      ]
     },
     {
       "type": "portfolio",
       "sectionTitle": "Portfolio",
-      "id": "portfolio-20-7",
-      "title": "",
-      "description": "",
-      "tags": [],
-      "image": "media_f1xtdpiv",
-      "page": "portfolio.html"
-    },
-    {
-      "type": "portfolio",
-      "sectionTitle": "Portfolio",
-      "id": "portfolio-20-8",
-      "title": "شخصية رجل",
-      "description": "",
+      "id": "portfolio-20-0",
+      "creator": "artist g",
+      "title": "تصميم شخصية وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث",
+      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
       "tags": [
-        "رجل",
         "تصميم شخصيات"
       ],
-      "image": "media_dez2zsyw",
-      "page": "portfolio.html"
+      "date": "2026-09-28",
+      "page": "portfolio.html",
+      "url": "https://hnanimation.github.io/hn_animation/portfolio.html#post-portfolio-20-0",
+      "image": "media_la81n57x",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_la81n57x.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_la81n57x.webp",
+      "block_order": [
+        "image",
+        "text"
+      ],
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_la81n57x.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_la81n57x.webp"
+        }
+      ]
+    },
+    {
+      "type": "posts",
+      "sectionTitle": "Posts",
+      "id": "posts-50-3",
+      "creator": "yasmen",
+      "title": "صورة مرجعية لفناة اسيوية",
+      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
+      "tags": [
+        "مراجع",
+        "صور حقيقية"
+      ],
+      "date": "2026-09-28",
+      "page": "posts.html",
+      "url": "https://hnanimation.github.io/hn_animation/posts.html#post-posts-50-3",
+      "image": "media_dgc6q1f7",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_dgc6q1f7.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dgc6q1f7.webp",
+      "block_order": [
+        "image",
+        "text"
+      ],
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_dgc6q1f7.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_dgc6q1f7.webp"
+        }
+      ]
+    },
+    {
+      "type": "posts",
+      "sectionTitle": "Posts",
+      "id": "posts-50-2",
+      "creator": "yasmen",
+      "title": "ايولا من كينشن امباكت ",
+      "description": "تتبتبيتيلاتيلاىتنيبلاىنيبائيبابياأٍ]بيأا][أ[أبأ يائيائ يتتسبتسبابساس",
+      "tags": [],
+      "date": "2026-09-28",
+      "page": "posts.html",
+      "url": "https://hnanimation.github.io/hn_animation/posts.html#post-posts-50-2",
+      "image": "media_048cxpt0",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_048cxpt0.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_048cxpt0.webp",
+      "block_order": [
+        "image",
+        "text"
+      ],
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_048cxpt0.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_048cxpt0.webp"
+        }
+      ]
+    },
+    {
+      "type": "posts",
+      "sectionTitle": "Posts",
+      "id": "posts-50-1",
+      "creator": "hassan",
+      "title": "استوديوهات الانميشن المستقلة",
+      "description": "اشرح ما تشاء هنا كل ما تحتاجه هو افكارك وكتابتها بالوصف واضافة صورة وعنوان",
+      "tags": [
+        "indie studio",
+        "animation studio"
+      ],
+      "date": "2026-09-28",
+      "page": "posts.html",
+      "url": "https://hnanimation.github.io/hn_animation/posts.html#post-posts-50-1",
+      "image": "media_9ee763jy",
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_9ee763jy.webp",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_9ee763jy.webp",
+      "block_order": [
+        "image",
+        "text"
+      ],
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_9ee763jy.webp",
+          "mimeType": "image/webp",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_9ee763jy.webp"
+        }
+      ]
     },
     {
       "type": "posts",
       "sectionTitle": "Posts",
       "id": "posts-50-0",
+      "creator": "artist g",
       "title": "هذا مثال لمنشور تود نشره",
       "description": " وهنا يمكنك شرح ما تريد واضافة صورة للمنشور او نشر فيديو",
       "tags": [
@@ -126,44 +431,25 @@
         "نظرية الالوان",
         "تعلم الرسم"
       ],
+      "date": "2026-09-28",
+      "page": "posts.html",
+      "url": "https://hnanimation.github.io/hn_animation/posts.html#post-posts-50-0",
       "image": "media_zgk5n601",
-      "page": "posts.html"
-    },
-    {
-      "type": "posts",
-      "sectionTitle": "Posts",
-      "id": "posts-50-1",
-      "title": "استوديوهات الانميشن المستقلة",
-      "description": "اشرح ما تشاء هنا كل ما تحتاجه هو افكارك وكتابتها بالوصف واضافة صورة وعنوان",
-      "tags": [
-        "indie studio",
-        "animation studio"
+      "imageUrl": "https://hnanimation.github.io/hn_animation/assets/asset_media_zgk5n601.png",
+      "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_zgk5n601.webp",
+      "block_order": [
+        "image",
+        "text"
       ],
-      "image": "media_9ee763jy",
-      "page": "posts.html"
-    },
-    {
-      "type": "posts",
-      "sectionTitle": "Posts",
-      "id": "posts-50-2",
-      "title": "ايولا من كينشن امباكت ",
-      "description": "تتبتبيتيلاتيلاىتنيبلاىنيبائيبابياأٍ]بيأا][أ[أبأ يائيائ يتتسبتسبابساس",
-      "tags": [],
-      "image": "media_048cxpt0",
-      "page": "posts.html"
-    },
-    {
-      "type": "posts",
-      "sectionTitle": "Posts",
-      "id": "posts-50-3",
-      "title": "صورة مرجعية لفناة اسيوية",
-      "description": "وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث وصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\nوصف تصميم الشخصية كما تحب ان توصف التصميم يمكنك اضافة وصف مهما بلغ طوله والحديث كما تشاء هذا يلصح للمنشورا توالمقالات والاعمال الفنية وحتى البحوث\n\n",
-      "tags": [
-        "مراجع",
-        "صور حقيقية"
-      ],
-      "image": "media_dgc6q1f7",
-      "page": "posts.html"
+      "media": [
+        {
+          "type": "image",
+          "url": "https://hnanimation.github.io/hn_animation/assets/asset_media_zgk5n601.png",
+          "mimeType": "image/png",
+          "alt": "",
+          "thumbnail": "https://hnanimation.github.io/hn_animation/assets/thumbs/asset_media_zgk5n601.webp"
+        }
+      ]
     }
   ]
 }

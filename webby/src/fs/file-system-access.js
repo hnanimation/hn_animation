@@ -13,9 +13,18 @@ export async function pickFolder() {
 
 export async function writeFile(dirHandle, filename, contents) {
   const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+  await writeToHandle(fileHandle, contents);
+}
+
+export async function writeToHandle(fileHandle, contents) {
   const writable = await fileHandle.createWritable();
-  await writable.write(contents);
-  await writable.close();
+  try {
+    await writable.write(contents);
+    await writable.close();
+  } catch (err) {
+    await writable.abort().catch(() => {});
+    throw err;
+  }
 }
 
 export async function readFileText(dirHandle, filename) {
@@ -28,7 +37,8 @@ export async function fileExists(dirHandle, filename) {
   try {
     await dirHandle.getFileHandle(filename);
     return true;
-  } catch {
+  } catch (err) {
+    if (err.name !== 'NotFoundError') throw err;
     return false;
   }
 }
@@ -40,7 +50,8 @@ export async function getOrCreateFolder(dirHandle, name) {
 export async function getFolder(dirHandle, name) {
   try {
     return await dirHandle.getDirectoryHandle(name);
-  } catch {
+  } catch (err) {
+    if (err.name !== 'NotFoundError') throw err;
     return null;
   }
 }

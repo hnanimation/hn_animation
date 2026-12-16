@@ -1,4 +1,29 @@
-const MAX_RETRIES = 2;
+// src/web/ui/cards.js
+// Web card for search results.
+// Tracks failing thumbnail domains to avoid retrying dead servers.
+
+const DEAD_DOMAINS = new Set();
+const DOMAIN_FAIL_COUNT = new Map();
+const DEAD_THRESHOLD = 2; // بعد فشلين → نعتبره ميتاً
+
+function extractDomain(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function markDomainFailed(domain) {
+  if (!domain) return;
+  const count = (DOMAIN_FAIL_COUNT.get(domain) || 0) + 1;
+  DOMAIN_FAIL_COUNT.set(domain, count);
+  if (count >= DEAD_THRESHOLD && !DEAD_DOMAINS.has(domain)) {
+    DEAD_DOMAINS.add(domain);
+    console.log(`%c[thumbnail] domain marked dead: ${domain}`,
+                'color:#ff8888');
+  }
+}
 
 export function createCard(item, onClick) {
   const card = document.createElement('article');
@@ -10,39 +35,43 @@ export function createCard(item, onClick) {
   const thumbWrap = document.createElement('div');
   thumbWrap.className = 'web-card-thumb';
 
-  if (item.thumbnail?.url) {
+  const thumbUrl = item.thumbnail?.url;
+  const domain = thumbUrl ? extractDomain(thumbUrl) : null;
+  const isDead = domain && DEAD_DOMAINS.has(domain);
+
+  if (thumbUrl && !isDead) {
     const img = document.createElement('img');
     img.alt = item.title || '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
     img.decoding = 'async';
 
-    let retries = 0;
-
+    // محاولة واحدة فقط — لا retry
     img.addEventListener('error', () => {
-      if (retries < MAX_RETRIES) {
-        retries++;
-        const sep = item.thumbnail.url.includes('?') ? '&' : '?';
-        img.src = `${item.thumbnail.url}${sep}_r=${retries}&_t=${Date.now()}`;
-      } else {
-        if (img.parentElement) {
-          img.remove();
-          const empty = document.createElement('div');
-          empty.className = 'web-card-thumb-empty';
-          thumbWrap.appendChild(empty);
-        }
+      markDomainFailed(domain);
+      if (img.parentElement) {
+        img.remove();
+        const empty = document.createElement('div');
+        empty.className = 'web-card-thumb-empty';
+        thumbWrap.appendChild(empty);
       }
     });
 
-    img.src = item.thumbnail.url;
+    // ضغط + cache عبر IndexedDB — يسقط إلى URL الأصلي عند الفشل
+    import('../core/thumbnail-cache.js')
+      .then(({ getOrCreateThumbnail }) => getOrCreateThumbnail(thumbUrl))
+      .then(cachedUrl => { img.src = cachedUrl || thumbUrl; })
+      .catch(() => { img.src = thumbUrl; });
+
     thumbWrap.appendChild(img);
   } else {
+    // لا صورة، أو domain ميت معروف — نعرض empty بلا أي warning
     const empty = document.createElement('div');
     empty.className = 'web-card-thumb-empty';
     thumbWrap.appendChild(empty);
   }
 
-  // شارة المصدر
+  // شارة المصدر (أعلى-بداية) — تبقى
   const badge = document.createElement('span');
   badge.className = 'web-card-badge';
   badge.textContent = item.source?.name || item.connector_id;
@@ -56,15 +85,6 @@ export function createCard(item, onClick) {
     thumbWrap.appendChild(dur);
   }
 
-    // شارة "غير مدعوم" للفيديوهات OGV/external
-  if (item.type === 'video' && item.video_mode === 'external') {
-    const warn = document.createElement('span');
-    warn.className = 'web-card-warn';
-    warn.textContent = '↗ المصدر';
-    warn.title = 'صيغة غير مدعومة — يفتح في المصدر';
-    thumbWrap.appendChild(warn);
-  }
-  
   // أيقونة التشغيل (فيديو)
   if (item.type === 'video') {
     const play = document.createElement('span');
@@ -87,6 +107,7 @@ export function createCard(item, onClick) {
   title.className = 'web-card-title';
   title.textContent = item.title || 'بدون عنوان';
   title.title = item.title || '';
+  title.dir = 'auto';
   body.appendChild(title);
 
   const meta = document.createElement('div');
@@ -96,13 +117,15 @@ export function createCard(item, onClick) {
   creatorSpan.className = 'web-card-creator';
   creatorSpan.textContent = item.creator?.name || '—';
   creatorSpan.title = item.creator?.name || '';
+  creatorSpan.dir = 'auto';
   meta.appendChild(creatorSpan);
 
-  if (item.license) {
-    const lic = document.createElement('span');
-    lic.className = 'web-card-license';
-    lic.textContent = item.license;
-    meta.appendChild(lic);
+  const lic = item.license ? String(item.license).trim() : '';
+  if (lic && lic.toLowerCase() !== 'unknown') {
+    const licSpan = document.createElement('span');
+    licSpan.className = 'web-card-license';
+    licSpan.textContent = lic;
+    meta.appendChild(licSpan);
   }
 
   body.appendChild(meta);
@@ -123,4 +146,12 @@ function formatDuration(seconds) {
   const min = String(m % 60).padStart(2, '0');
   if (h > 0) return `${h}:${min}:${sec}`;
   return `${m}:${sec}`;
+}
+
+export function getDeadDomains() {
+  return Array.from(DEAD_DOMAINS);
+}
+
+if (typeof window !== 'undefined') {
+  window.__webbyDeadDomains = getDeadDomains;
 }

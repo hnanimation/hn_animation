@@ -17,8 +17,7 @@ export function createEmptyProject(name = 'My Artist Website') {
         project: ''
       },
       language: 'ar',
-      direction: 'rtl',
-      network: { enabled: false }
+      direction: 'rtl'
     },
     template: 'minimal',
     sections: [],

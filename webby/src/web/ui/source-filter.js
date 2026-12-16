@@ -148,7 +148,7 @@ function buildContent(dropdown) {
 
   dropdown.innerHTML = '';
 
-  /* All row */
+  /* ===== All row ===== */
   const allRow = document.createElement('label');
   allRow.className = 'wsd-all-row';
 
@@ -171,11 +171,28 @@ function buildContent(dropdown) {
   allRow.appendChild(allText);
   dropdown.appendChild(allRow);
 
+  /* ===== Clear ALL seen button (after All row, before separator) ===== */
+  const clearAllRow = document.createElement('button');
+  clearAllRow.type = 'button';
+  clearAllRow.className = 'wsd-clear-all-row';
+  clearAllRow.textContent = '🗑️ مسح سجل المشاهدة (عام)';
+  clearAllRow.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm('مسح سجل المشاهدة بالكامل؟')) return;
+    import('../../core/user-data.js').then(({ clearAllSeen }) => {
+      clearAllSeen();
+      buildContent(dropdown);
+      dispatchChange();
+    });
+  });
+  dropdown.appendChild(clearAllRow);
+
   const sep = document.createElement('div');
   sep.className = 'wsd-sep';
   dropdown.appendChild(sep);
 
-  /* Source rows */
+  /* ===== Source rows ===== */
   all.forEach((c) => {
     const row = document.createElement('label');
     row.className = 'wsd-row';
@@ -195,6 +212,27 @@ function buildContent(dropdown) {
     nameSpan.className = 'wsd-name';
     nameSpan.textContent = c.name;
 
+    // ===== Count badge =====
+    let count = null;
+    try {
+      const q = (window.__webbyCountsQuery || '').toLowerCase();
+      if (q && window.__webbyCounts && window.__webbyCounts[q]) {
+        count = window.__webbyCounts[q][c.id];
+      }
+    } catch { /* ignore */ }
+
+    const countSpan = document.createElement('span');
+    countSpan.className = 'wsd-count';
+    if (count === null || count === undefined) {
+      countSpan.textContent = '…';
+      countSpan.classList.add('loading');
+      countSpan.title = 'جاري الجلب...';
+    } else {
+      countSpan.textContent = count.toLocaleString('en-US');
+      countSpan.title = 'عدد النتائج';
+    }
+    row.appendChild(countSpan);
+
     const statusSpan = document.createElement('span');
     statusSpan.className = 'wsd-status';
 
@@ -212,6 +250,25 @@ function buildContent(dropdown) {
     row.appendChild(cb);
     row.appendChild(nameSpan);
     row.appendChild(statusSpan);
+
+    /* ===== Per-source clear seen button ===== */
+    const clearSrcBtn = document.createElement('button');
+    clearSrcBtn.type = 'button';
+    clearSrcBtn.className = 'wsd-clear-source-btn';
+    clearSrcBtn.title = 'مسح سجل المشاهدة لهذا المصدر';
+    clearSrcBtn.textContent = '🗑️';
+    clearSrcBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!confirm(`مسح سجل المشاهدة لمصدر "${c.name}"؟`)) return;
+      import('../../core/user-data.js').then(({ clearSeenForSource }) => {
+        clearSeenForSource(c.id);
+        buildContent(dropdown);
+        dispatchChange();
+      });
+    });
+    row.appendChild(clearSrcBtn);
+
     dropdown.appendChild(row);
   });
 }
@@ -219,3 +276,10 @@ function buildContent(dropdown) {
 function dispatchChange() {
   window.dispatchEvent(new CustomEvent('webby:sources-changed'));
 }
+
+window.addEventListener('webby:counts-updated', (e) => {
+  const dropdown = document.getElementById(DROPDOWN_ID);
+  if (dropdown && !dropdown.hidden) {
+    buildContent(dropdown);
+  }
+});

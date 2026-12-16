@@ -1,8 +1,9 @@
 import { showSyncDialog, showConfirm } from '../ui/dialogs.js';
 import { exportSync, importSyncFromFile, getSyncSummary } from '../fs/sync.js';
 import { TEMPLATES } from '../core/templates.js';
-import { getAllMedia, getMedia } from '../core/media.js';
+import { getAllMedia, getMedia, isImageMedia } from '../core/media.js';
 import { showGitLabGuide } from '../ui/dialogs.js';
+import { comparePublications } from '../exporter/zip-exporter.js';
 
 let settingsCounter = 0;
 function nextSettingsId() {
@@ -39,7 +40,7 @@ export function renderSettingsEditor(container, project, onChange) {
   );
 
   container.appendChild(
-    makeField('رابط الموقع (URL) — للـ SEO', 'text', meta.link || '', (val) => {
+    makeField('رابط الموقع (URL) — لربط مجلد المشروع وروابط المنشورات', 'text', meta.link || '', (val) => {
       meta.link = val;
       onChange({ preview: true });
     })
@@ -103,6 +104,8 @@ export function renderSettingsEditor(container, project, onChange) {
     })
   );
 
+  container.appendChild(makePublicationReview());
+
   /* ============ GitLab ============ */
   container.appendChild(makeGitLabSection(meta, project, onChange));
 
@@ -110,6 +113,51 @@ export function renderSettingsEditor(container, project, onChange) {
   container.appendChild(makeAdminsSection(meta, onChange));
 
   container.appendChild(makeSyncSection(onChange));
+}
+
+function makePublicationReview() {
+  const panel = document.createElement('details');
+  panel.className = 'publication-review';
+  panel.innerHTML = `
+    <summary>مراجعة الملفات القديمة قبل تحديث الموقع</summary>
+    <p>قد تبقى الملفات المحذوفة متاحة بروابطها إذا رفعت الحزمة الجديدة فوق القديمة.
+      اختر حزمتي النشر بالترتيب لمقارنتهما على جهازك. لا تُرفع الملفات ولا تُحذف.</p>
+    <label>الحزمة السابقة<input type="file" accept=".zip" /></label>
+    <label>الحزمة الجديدة<input type="file" accept=".zip" /></label>
+    <button type="button" disabled>مقارنة الحزمتين</button>
+    <p role="status" aria-live="polite"></p>
+    <pre dir="ltr" tabindex="0" aria-label="مسارات الملفات القديمة" hidden></pre>`;
+  const [previous, next] = panel.querySelectorAll('input');
+  const button = panel.querySelector('button');
+  const status = panel.querySelector('[role="status"]');
+  const list = panel.querySelector('pre');
+  function reset() {
+    button.disabled = !previous.files.length || !next.files.length;
+    status.textContent = '';
+    list.textContent = '';
+    list.hidden = true;
+  }
+  panel.addEventListener('change', reset);
+  button.addEventListener('click', async () => {
+    reset();
+    previous.disabled = next.disabled = button.disabled = true;
+    status.textContent = 'تجري مقارنة مسارات الملفات…';
+    try {
+      const result = await comparePublications(previous.files[0], next.files[0]);
+      const hint = result.verified ? '' : 'تعذّر مطابقة العنوان. تأكّد من أن الحزمتين للموقع نفسه. ';
+      status.textContent = hint + (result.removed.length
+        ? 'عدد الملفات الموجودة في الحزمة السابقة فقط ' + result.removed.length +
+          '. راجع المسارات على الاستضافة قبل الإزالة، أو انشر في مجلد فارغ.'
+        : 'جميع مسارات الحزمة السابقة موجودة في الحزمة الجديدة.');
+      list.textContent = result.removed.join('\n');
+      list.hidden = !result.removed.length;
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      previous.disabled = next.disabled = button.disabled = false;
+    }
+  });
+  return panel;
 }
 
 /* ============ Admins UI ============ */
@@ -283,7 +331,7 @@ function makeMediaSelect(label, value, onChange) {
   none.textContent = '— بدون —';
   select.appendChild(none);
 
-  getAllMedia().forEach((m) => {
+  getAllMedia().filter(isImageMedia).forEach((m) => {
     const opt = document.createElement('option');
     opt.value = m.id;
     opt.textContent = m.name;
@@ -393,6 +441,7 @@ function makeGitLabSection(meta, project, onChange) {
   userInput.value = meta.gitlab.username || '';
   userInput.addEventListener('input', () => {
     meta.gitlab.username = userInput.value.trim();
+    onChange();
   });
   userWrap.appendChild(userInput);
   wrap.appendChild(userWrap);
@@ -411,6 +460,7 @@ function makeGitLabSection(meta, project, onChange) {
   projInput.value = meta.gitlab.project || '';
   projInput.addEventListener('input', () => {
     meta.gitlab.project = projInput.value.trim();
+    onChange();
   });
   projWrap.appendChild(projInput);
   wrap.appendChild(projWrap);

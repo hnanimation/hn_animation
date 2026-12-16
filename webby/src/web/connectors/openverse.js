@@ -12,6 +12,18 @@ export default defineConnector({
     thumbnail: true,
     open_original: true
   },
+
+    async count(query, { signal } = {}) {
+    const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(query)}&page_size=1`;
+    const res = await fetch(url, {
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`Openverse ${res.status}`);
+    const data = await res.json();
+    return data.result_count || 0;
+  },
+  
   async search(query, { page = 1, perPage = 20, signal } = {}) {
     const url =
       'https://api.openverse.org/v1/images/' +

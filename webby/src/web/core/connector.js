@@ -9,7 +9,7 @@ export function defineConnector(def = {}) {
     throw new Error(`Connector ${def.id} must implement search()`);
   }
 
-  return {
+  const result = {
     id: String(def.id),
     name: String(def.name),
     mediaTypes: Array.isArray(def.mediaTypes) ? def.mediaTypes : ['image'],
@@ -17,10 +17,20 @@ export function defineConnector(def = {}) {
       search: true,
       metadata: true,
       thumbnail: true,
-      open_original: true
+      open_original: true,
     },
     keyRequired: Boolean(def.keyRequired),
     getKeyUrl: def.getKeyUrl || null,
-    search: def.search
+    search: def.search,
   };
+
+  // ===== Optional: count() for Count Probe =====
+  if (typeof def.count === 'function') {
+    result.count = def.count;
+  }
+
+  // ===== Optional: any other custom methods =====
+  // Future: we can add more optional hooks here
+
+  return result;
 }

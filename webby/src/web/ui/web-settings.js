@@ -1,10 +1,18 @@
+// src/web/ui/web-settings.js
+
 import { getUserData, updateUserData } from '../../core/user-data.js';
 
 let modalEl = null;
 
-export function openWebSettings() {
+export async function openWebSettings({ addSite } = {}) {
   buildModal();
-  fillValues();
+  const sitesButton = modalEl.querySelector('#ws-add-site');
+  sitesButton.hidden = !addSite;
+  sitesButton.onclick = addSite ? () => {
+    closeWebSettings();
+    addSite();
+  } : null;
+  await fillValues();
   if (typeof modalEl.showModal === 'function') modalEl.showModal();
   else modalEl.setAttribute('open', '');
 }
@@ -14,6 +22,10 @@ export function closeWebSettings() {
   if (typeof modalEl.close === 'function') modalEl.close();
   else modalEl.removeAttribute('open');
 }
+
+/* =========================================================
+   Build modal
+   ========================================================= */
 
 function buildModal() {
   if (modalEl) return;
@@ -25,7 +37,18 @@ function buildModal() {
       <h3 class="ws-title">إعدادات المصادر</h3>
       <button class="ws-close" type="button" aria-label="إغلاق">✕</button>
     </div>
+    <div class="ws-section">
+  <h4 class="ws-section-title">سجل المشاهدة</h4>
+  <p class="ws-hint">
+    يمنع تكرار عرض المحتوى الذي شاهدته في <code>web view</code>.
+    حاليًا: <strong id="ws-seen-count">0</strong> عنصر.
+  </p>
+  <button type="button" id="ws-clear-seen" class="ws-btn-cancel" style="width:100%;">
+    🗑️ مسح سجل المشاهدة بالكامل
+  </button>
+    </div>
     <div class="ws-body">
+      <button id="ws-add-site" class="ws-btn-cancel" type="button" hidden>+ إضافة موقع Webby</button>
 
       <div class="ws-section">
         <h4 class="ws-section-title">Pexels</h4>
@@ -35,8 +58,54 @@ function buildModal() {
         </p>
         <label class="ws-field">
           <span>مفتاح Pexels</span>
-          <input type="password" id="ws-pexels-key" placeholder="أدخل المفتاح" autocomplete="off" />
+          <input type="password" id="ws-pexels-key" placeholder="أدخل المفتاح" autocomplete="off" dir="ltr" style="text-align: left;" />
         </label>
+      </div>
+
+      <div class="ws-section">
+        <h4 class="ws-section-title">Openverse (اختياري)</h4>
+        <p class="ws-hint">
+          بدون مفتاح: Openverse معطّل تلقائيًا (يُصاب بـ429 مع الـanon).<br>
+          مع مفتاح مجاني: يعمل بكفاءة 100%. احصل عليه من
+          <a href="https://api.openverse.org/v1/auth_tokens/register/" target="_blank" rel="noopener">api.openverse.org/v1/auth_tokens/register</a>.
+        </p>
+        <label class="ws-field">
+          <span>مفتاح Openverse</span>
+          <input type="password" id="ws-openverse-key" placeholder="أدخل المفتاح" autocomplete="off" dir="ltr" style="text-align: left;" />
+        </label>
+      </div>
+
+      <div class="ws-section">
+        <h4 class="ws-section-title">Bluesky — بحث موسّع (اختياري)</h4>
+        <p class="ws-hint">
+          بدون App Password: بحث محدود (50 منشور كحد أقصى، لا فلتر فيديو/صورة).<br>
+          مع App Password: بحث كامل + ترقيم بلا حدود.
+          <br>
+          للحصول عليه: افتح
+          <a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener">bsky.app/settings/app-passwords</a>
+          → "Add App Password" → انسخ الكلمة.
+        </p>
+
+        <label class="ws-field">
+          <span>Handle (بدون @، مثل: yourname.bsky.social)</span>
+          <input type="text" id="ws-bsky-handle" placeholder="yourname.bsky.social" autocomplete="off" dir="ltr" style="text-align: left;" />
+        </label>
+
+        <label class="ws-field">
+          <span>App Password (xxxx-xxxx-xxxx-xxxx)</span>
+          <input type="password" id="ws-bsky-pass" placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="off" dir="ltr" style="text-align: left;" />
+        </label>
+
+        <div id="ws-bsky-status" class="ws-bsky-status"></div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button type="button" id="ws-bsky-test" class="ws-btn-cancel" style="flex:1;">
+            اختبار
+          </button>
+          <button type="button" id="ws-bsky-clear" class="ws-btn-cancel" style="flex:1;">
+            حذف
+          </button>
+        </div>
       </div>
 
       <div class="ws-section">
@@ -47,7 +116,7 @@ function buildModal() {
         </p>
         <label class="ws-field">
           <span>عنوان Instance</span>
-          <input type="text" id="ws-peertube-instance" placeholder="https://tilvids.com" autocomplete="off" />
+          <input type="text" id="ws-peertube-instance" placeholder="https://tilvids.com" autocomplete="off" dir="ltr" style="text-align: left;" />
         </label>
       </div>
 
@@ -61,33 +130,153 @@ function buildModal() {
   document.body.appendChild(modalEl);
 
   modalEl.querySelector('.ws-close').addEventListener('click', closeWebSettings);
-  modalEl.querySelector('.ws-btn-cancel').addEventListener('click', closeWebSettings);
+  modalEl.querySelector('.ws-actions .ws-btn-cancel').addEventListener('click', closeWebSettings);
   modalEl.querySelector('.ws-btn-save').addEventListener('click', saveValues);
   modalEl.addEventListener('click', (e) => {
     if (e.target === modalEl) closeWebSettings();
   });
+
+  attachBlueskyHandlers();
+
+  modalEl.querySelector('#ws-clear-seen').addEventListener('click', () => {
+  if (!confirm('مسح سجل المشاهدة بالكامل؟')) return;
+  import('../../core/user-data.js').then(({ clearAllSeen }) => {
+    clearAllSeen();
+    const el = modalEl.querySelector('#ws-seen-count');
+    if (el) el.textContent = '0';
+    window.dispatchEvent(new CustomEvent('webby:sources-changed'));
+  });
+});
 }
 
-function fillValues() {
+/* =========================================================
+   Bluesky handlers
+   ========================================================= */
+
+function attachBlueskyHandlers() {
+  const testBtn = modalEl.querySelector('#ws-bsky-test');
+  const clearBtn = modalEl.querySelector('#ws-bsky-clear');
+  const status = modalEl.querySelector('#ws-bsky-status');
+
+  const setStatus = (text, kind = '') => {
+    if (!status) return;
+    status.textContent = text;
+    status.className = 'ws-bsky-status' + (kind ? ' ' + kind : '');
+  };
+
+  if (testBtn) {
+    testBtn.addEventListener('click', async () => {
+      const handle = modalEl.querySelector('#ws-bsky-handle').value.trim();
+      const pass = modalEl.querySelector('#ws-bsky-pass').value.trim();
+
+      if (!handle || !pass || pass.startsWith('•')) {
+        setStatus('⚠️ املأ الحقلين', 'warn');
+        return;
+      }
+
+      setStatus('⏳ جاري الاختبار...');
+
+      try {
+        const { testCredentials, saveCredentials } = await import('../core/bluesky-auth.js');
+        const result = await testCredentials(handle, pass);
+
+        if (result.ok) {
+          saveCredentials(handle, pass);
+          setStatus(`✅ تم الحفظ — ${result.handle}`, 'ok');
+
+          // ← إشعار Webby بتغيير الـ auth
+          window.dispatchEvent(new CustomEvent('webby:auth-changed'));
+        } else {
+          setStatus(`❌ فشل: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        setStatus(`❌ خطأ: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', async () => {
+      try {
+        const { clearCredentials } = await import('../core/bluesky-auth.js');
+        clearCredentials();
+        modalEl.querySelector('#ws-bsky-handle').value = '';
+        modalEl.querySelector('#ws-bsky-pass').value = '';
+        setStatus('🗑️ تم الحذف');
+
+        // ← إشعار Webby بتغيير الـ auth
+        window.dispatchEvent(new CustomEvent('webby:auth-changed'));
+      } catch (err) {
+        setStatus(`❌ خطأ: ${err.message}`, 'error');
+      }
+    });
+  }
+}
+
+/* =========================================================
+   Fill values
+   ========================================================= */
+
+async function fillValues() {
   const data = getUserData();
   const keys = data.api_keys || {};
 
   const pexelsEl = modalEl.querySelector('#ws-pexels-key');
-  const peerEl = modalEl.querySelector('#ws-peertube-instance');
+  if (pexelsEl) pexelsEl.value = keys['pexels_key'] || '';
 
-  pexelsEl.value = keys['pexels_key'] || '';
-  peerEl.value = keys['peertube_instance'] || 'https://tilvids.com';
+  const openverseEl = modalEl.querySelector('#ws-openverse-key');
+  if (openverseEl) openverseEl.value = keys['openverse_key'] || '';
+
+  const peerEl = modalEl.querySelector('#ws-peertube-instance');
+  if (peerEl) peerEl.value = keys['peertube_instance'] || 'https://tilvids.com';
+
+  try {
+    const { hasStoredCredentials, getStoredIdentifier } = await import('../core/bluesky-auth.js');
+    const bskyHandle = modalEl.querySelector('#ws-bsky-handle');
+    const bskyPass = modalEl.querySelector('#ws-bsky-pass');
+    const bskyStatus = modalEl.querySelector('#ws-bsky-status');
+
+    if (hasStoredCredentials()) {
+      if (bskyHandle) bskyHandle.value = getStoredIdentifier();
+      if (bskyPass) bskyPass.value = '••••••••••••••••';
+      if (bskyStatus) {
+        bskyStatus.textContent = '✅ App Password محفوظ';
+        bskyStatus.className = 'ws-bsky-status ok';
+      }
+    } else {
+      if (bskyStatus) {
+        bskyStatus.textContent = '';
+        bskyStatus.className = 'ws-bsky-status';
+      }
+    }
+  } catch (err) {
+    console.warn('[web-settings] Bluesky load failed:', err);
+  }
+  const seenEl = modalEl.querySelector('#ws-seen-count');
+if (seenEl) {
+  const data = getUserData();
+  seenEl.textContent = (data.seen_items || []).length;
 }
+}
+
+/* =========================================================
+   Save
+   ========================================================= */
 
 function saveValues() {
   const pexelsKey = modalEl.querySelector('#ws-pexels-key').value.trim();
   const peerInstance = modalEl.querySelector('#ws-peertube-instance').value.trim();
+  const openverseKeyEl = modalEl.querySelector('#ws-openverse-key');
+  const openverseKey = openverseKeyEl ? openverseKeyEl.value.trim() : '';
 
   const data = getUserData();
   const keys = { ...(data.api_keys || {}) };
 
   if (pexelsKey) keys['pexels_key'] = pexelsKey;
   else delete keys['pexels_key'];
+
+  if (openverseKey) keys['openverse_key'] = openverseKey;
+  else delete keys['openverse_key'];
 
   if (peerInstance) keys['peertube_instance'] = peerInstance;
   else keys['peertube_instance'] = 'https://tilvids.com';
@@ -96,6 +285,5 @@ function saveValues() {
 
   closeWebSettings();
 
-  // أعد تحميل المصادر المفعّلة
   window.dispatchEvent(new CustomEvent('webby:sources-changed'));
 }

@@ -1,15 +1,18 @@
 import { attachSearchHistory } from '../web/ui/search-history.js';
+import { attachIntentPicker } from '../web/ui/intent-picker.js';
 import { addSearchHistory } from '../core/user-data.js';
-import { initWebView, showWebView, runSearch as runSearchFromWebView, clearWebFeed, removeFeedPool } from '../web/ui/view.js';import { newProject, getCurrentProject, replaceProject } from '../core/project.js';
+import { initWebView, showWebView, runSearch as runSearchFromWebView, clearWebFeed, removeFeedPool } from '../web/ui/view.js';
+import { newProject, getCurrentProject, replaceProject } from '../core/project.js';
 import { createSection, SECTION_TYPES, getSectionIcon } from '../core/sections.js';
-import { updatePreview, resetPreviewPage, navigatePreviewTo } from '../preview/preview.js';
+import { updatePreview, navigatePreviewTo } from '../preview/preview.js';
+import { collectUsedMediaIds, sharedHiddenMedia } from '../renderer/site-renderer.js';
+import { getVisibleSections } from '../renderer/page-renderer.js';
 import { exportAsSingleHtml } from '../exporter/html-exporter.js';
 import { exportAsZip } from '../exporter/zip-exporter.js';
 import { renderSectionEditor } from '../editor/content-editor.js';
 import { renderMediaManager } from '../editor/media-manager.js';
 import { renderSettingsEditor } from '../editor/settings-editor.js';
-import { renderNetworkEditor } from '../editor/network-editor.js';
-import { showConfirm, showPrompt, showSelect } from './dialogs.js';
+import { showConfirm, showPrompt, showSelect, askBeforeSwitch } from './dialogs.js';
 import { showProgress } from './progress.js';
 import { fillIcons, getIcon } from './icons.js';
 import {
@@ -17,16 +20,45 @@ import {
   saveProjectAsJson,
   openProjectFromFile,
   saveProjectToFolder,
-  openProjectFromFolder
+  openProjectFromFolder,
+  projectFolder
 } from '../fs/project-io.js';
 import { pickFolder, isFsAccessSupported } from '../fs/file-system-access.js';
-import { saveHandle, loadHandle, ensurePermission } from '../fs/handle-store.js';
+import { saveHandle, loadHandle, ensurePermission, siteAddress } from '../fs/handle-store.js';
 import { initSearchView, resetSearchView, showSearchView, runSearch as runSearchFromSearchView } from '../web/ui/search-view.js';
+
 let selectedSectionId = null;
 let currentTab = 'content';
-let linkedFolderHandle = null;
+let bundleMode = false;
 let currentView = 'thisweb';
 let thiswebOfflineMode = false;
+
+/* ===== Unsaved Changes Indicator ===== */
+let isDirty = false;
+
+function updateDirtyUI() {
+  const btn = document.getElementById('btn-save');
+  if (!btn) return;
+  if (isDirty) {
+    btn.classList.add('btn-dirty');
+    btn.title = 'توجد تغييرات غير محفوظة';
+  } else {
+    btn.classList.remove('btn-dirty');
+    btn.title = '';
+  }
+}
+
+function markDirty() {
+  if (isDirty) return;
+  isDirty = true;
+  updateDirtyUI();
+}
+
+function markClean() {
+  if (!isDirty) return;
+  isDirty = false;
+  updateDirtyUI();
+}
 
 function isEmbeddedMode() {
   return location.pathname.includes('/webby/');
@@ -54,12 +86,12 @@ export function initApp(root) {
       </div>
 
       <div class="actions" id="topbar-actions">
-        <button id="btn-new">New</button>
-        <button id="btn-open">Open</button>
-        <button id="btn-save">Save</button>
-        <button id="btn-save-as" data-hide-mobile="true">Save As</button>
-        <button id="btn-export-html" data-hide-mobile="true">Export HTML</button>
-        <button id="btn-export-zip">Export ZIP</button>
+        <button id="btn-new">جديد</button>
+        <button id="btn-open">فتح</button>
+        <button id="btn-save">حفظ</button>
+        <button id="btn-save-as" data-hide-mobile="true">حفظ باسم</button>
+        <button id="btn-export-html" data-hide-mobile="true" title="تصدير الصفحة الأولى فقط">HTML الصفحة الأولى</button>
+        <button id="btn-export-zip">تصدير للنشر (ZIP)</button>
       </div>
 
       <div class="folder-status" id="folder-status">لا يوجد مجلد مرتبط</div>
@@ -77,7 +109,13 @@ export function initApp(root) {
       </div>
 
       <div class="view" data-view="publish">
-        <aside class="sidebar">
+        <nav class="publish-tabs" aria-label="أدوات البناء">
+          <button type="button" class="publish-tab active" data-tab="sidebar">الأقسام</button>
+          <button type="button" class="publish-tab" data-tab="editor">المحرر</button>
+          <button type="button" class="publish-tab" data-tab="preview">المعاينة</button>
+        </nav>
+
+        <aside class="sidebar tab-active" data-tab-view="sidebar">
           <h3>الأقسام</h3>
           <nav id="section-list"></nav>
           <button id="btn-add-section" class="add-section">+ قسم جديد</button>
@@ -86,17 +124,21 @@ export function initApp(root) {
           <nav id="tool-list">
             <button id="tool-settings">الإعدادات</button>
             <button id="tool-media">الوسائط</button>
-            <button id="tool-network">الشبكة</button>
           </nav>
         </aside>
 
-        <section class="editor">
+        <section class="editor" data-tab-view="editor">
+          <div class="editor-subtabs">
+            <button type="button" class="editor-subtab active" data-editor-subtab="content">المحتوى</button>
+            <button type="button" class="editor-subtab" data-editor-subtab="settings">الإعدادات</button>
+            <button type="button" class="editor-subtab" data-editor-subtab="media">الوسائط</button>
+          </div>
           <div id="editor-panel">
             <p>اختر قسمًا من القائمة.</p>
           </div>
         </section>
 
-        <section class="preview">
+        <section class="preview" data-tab-view="preview">
           <div class="preview-header">
             <h2>Preview</h2>
             <div class="preview-sizes">
@@ -151,6 +193,42 @@ export function initApp(root) {
 
   fillIcons(root);
 
+  /* ===== Publish Tabs (mobile) ===== */
+  function setPublishTab(tab) {
+    const publishView = root.querySelector('.view[data-view="publish"]');
+    if (!publishView) return;
+    publishView.querySelectorAll('.publish-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    publishView.querySelectorAll('[data-tab-view]').forEach((viewEl) => {
+      viewEl.classList.toggle('tab-active', viewEl.dataset.tabView === tab);
+    });
+    if (tab === 'preview') {
+      requestAnimationFrame(applyPreviewScale);
+    }
+  }
+
+  root.querySelectorAll('.publish-tab').forEach((btn) => {
+    btn.addEventListener('click', () => setPublishTab(btn.dataset.tab));
+  });
+
+  /* ===== Editor sub-tabs (mobile) ===== */
+  function syncEditorSubtabs() {
+    root.querySelectorAll('.editor-subtab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.editorSubtab === currentTab);
+    });
+  }
+
+  root.querySelectorAll('.editor-subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.editorSubtab;
+      currentTab = (tab === 'content') ? 'content' : tab;
+      renderSidebar();
+      renderEditor();
+      syncEditorSubtabs();
+    });
+  });
+
   const previewFrame = document.getElementById('preview-frame');
   const sidebarList = document.getElementById('section-list');
   const editorPanel = document.getElementById('editor-panel');
@@ -176,7 +254,8 @@ export function initApp(root) {
     banner.id = 'offline-banner';
     banner.className = 'offline-banner';
     banner.textContent = '⚠️ لا يوجد اتصال بالإنترنت';
-    document.body.appendChild(banner);
+    banner.setAttribute('role', 'status');
+    root.prepend(banner);
   }
 
   function hideOfflineBanner() {
@@ -197,32 +276,41 @@ export function initApp(root) {
   const viewSearchMemory = { search: '', web: '', thisweb: '' };
 
   function triggerTopbarSearch() {
-    const q = topbarSearchInput.value.trim();
-    if (!q) return;
+  const q = topbarSearchInput.value.trim();
+  if (!q) return;
 
-    // سجّل البحث
-    try {
-      if (currentView === 'web') {
-        addSearchHistory(q, 'web');
-      } else {
-        addSearchHistory(q, 'default');
-      }
-    } catch { /* ignore */ }
+  // اقرأ active intents (المستخدم اختار نيات من القائمة)
+  const activeIntents = intentPickerUI ? intentPickerUI.getActiveIntents() : [];
+  if (activeIntents.length > 0) {
+    console.log('%c🔍 Search with intents:', 'color:#4f9dff', activeIntents);
+  }
+
+  // سجّل البحث
+  try {
+    if (currentView === 'web') {
+      addSearchHistory(q, 'web');
+    } else {
+      addSearchHistory(q, 'default');
+    }
+  } catch { /* ignore */ }
 
     if (currentView === 'search') {
-      safe('search.runSearch', () => runSearchFromSearchView(q));
-    } else if (currentView === 'web') {
-      safe('web.runSearch', () => runSearchFromWebView(q));
-    } else if (currentView === 'thisweb') {
-      setView('search');
-      setTimeout(() => {
-        safe('search.runSearch', () => runSearchFromSearchView(q));
-      }, 50);
-    }
-
-    // حدّث السجل بعد البحث
-    if (searchHistoryUI) searchHistoryUI.close();
+    safe('search.runSearch', () => runSearchFromSearchView(q, { activeIntents }));
+  } else if (currentView === 'web') {
+    safe('web.runSearch', () => runSearchFromWebView(q, { activeIntents }));
+  } else if (currentView === 'thisweb') {
+    setView('search');
+    setTimeout(() => {
+      safe('search.runSearch', () => runSearchFromSearchView(q, { activeIntents }));
+    }, 50);
   }
+
+  // حدّث السجل بعد البحث
+  if (searchHistoryUI) searchHistoryUI.close();
+
+  // ملاحظة: لا نمسح activeIntents — نحتفظ بها للبحث التالي
+  // المستخدم يستطيع إزالتها يدوياً بالضغط على ✕ في الشريحة
+}
 
   topbarSearchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -237,6 +325,7 @@ export function initApp(root) {
 
     /* ===== Search History Dropdown ===== */
   let searchHistoryUI = null;
+  let intentPickerUI = null;
   const topbarSearchWrapper = topbarSearchInput.parentElement;
 
   function getSearchScope() {
@@ -246,55 +335,120 @@ export function initApp(root) {
   }
 
   function initSearchHistoryUI() {
-    const scope = getSearchScope();
-    if (searchHistoryUI && searchHistoryUI._scope === scope) return;
+  const scope = getSearchScope();
+  if (searchHistoryUI && searchHistoryUI._scope === scope) return;
 
-    // احذف القديم
-    if (searchHistoryUI && searchHistoryUI._toggle) {
-      searchHistoryUI._toggle.remove();
-    }
-    const oldDropdown = topbarSearchWrapper.querySelector('.search-history-dropdown');
-    if (oldDropdown) oldDropdown.remove();
-
-    searchHistoryUI = attachSearchHistory(topbarSearchInput, topbarSearchWrapper, {
-      scope,
-      onSelect: (query) => {
-        triggerTopbarSearch();
-      },
-      onDelete: (query) => {
-        if (scope === 'web') {
-          safe('removeFeedPool', () => removeFeedPool(query));
-        }
-      },
-      onClearAll: () => {
-        if (scope === 'web') {
-          safe('clearWebFeed', () => clearWebFeed());
-        }
-      }
-    });
-    searchHistoryUI._scope = scope;
-    searchHistoryUI._toggle = topbarSearchWrapper.querySelector('.search-history-toggle');
+  // احذف القديم
+  if (searchHistoryUI && searchHistoryUI._toggle) {
+    searchHistoryUI._toggle.remove();
   }
+  const oldDropdown = topbarSearchWrapper.querySelector('.search-history-dropdown');
+  if (oldDropdown) oldDropdown.remove();
+
+  searchHistoryUI = attachSearchHistory(topbarSearchInput, topbarSearchWrapper, {
+    scope,
+    onSelect: (query) => {
+      triggerTopbarSearch();
+    },
+    onDelete: (query) => {
+      if (scope === 'web') {
+        safe('removeFeedPool', () => removeFeedPool(query));
+      }
+    },
+    onClearAll: () => {
+      if (scope === 'web') {
+        safe('clearWebFeed', () => clearWebFeed());
+      }
+    }
+  });
+  searchHistoryUI._scope = scope;
+  searchHistoryUI._toggle = topbarSearchWrapper.querySelector('.search-history-toggle');
+
+  // ===== Intent Picker =====
+  // احذف القديم إن وجد
+  const oldPicker = topbarSearchWrapper.querySelector('.intent-picker-dropdown');
+  if (oldPicker) oldPicker.remove();
+
+  intentPickerUI = attachIntentPicker(topbarSearchInput, topbarSearchWrapper, {
+    onChange: (active) => {
+      console.log('🎯 Active intents:', active);
+    },
+  });
+}
 
   function updateFolderStatus() {
+    const linkedFolderHandle = projectFolder(getCurrentProject());
     if (linkedFolderHandle) {
       folderStatus.textContent = `📁 ${linkedFolderHandle.name}`;
       folderStatus.classList.add('linked');
     } else {
-      folderStatus.textContent = 'لا يوجد مجلد مرتبط';
+      folderStatus.textContent = bundleMode ? 'حزمة .webby' : 'لا يوجد مجلد مرتبط';
       folderStatus.classList.remove('linked');
     }
   }
 
-  async function restoreLinkedFolder() {
+  // منع تزامن الاستيراد أو تبديل المشروع مع الحفظ، مع إبقاء الحوارات متاحة.
+  async function projectAction(action) {
+    if (root.inert) return;
+    root.inert = true;
     try {
-      const handle = await loadHandle();
-      if (handle) {
-        linkedFolderHandle = handle;
-        updateFolderStatus();
+      await action();
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error(err);
+        await showConfirm(err.message || 'تعذّر إتمام العملية.', 'حسنًا');
       }
+    } finally {
+      root.inert = false;
+    }
+  }
+
+  async function rememberProject(project) {
+    const handle = projectFolder(project);
+    if (!handle) return;
+    try {
+      await saveHandle(handle, project.meta.link, {
+        copy: project.copyOfSite === siteAddress(project.meta.link)
+      });
+    } catch (err) {
+      console.warn('[Webby] folder link:', err);
+      folderStatus.textContent += ' (الارتباط لهذه الجلسة فقط)';
+    }
+  }
+
+  function showProject(project, { unsaved = false, bundle = false } = {}) {
+    replaceProject(project);
+    selectedSectionId = null;
+    currentTab = 'content';
+    bundleMode = bundle;
+    updateFolderStatus();
+    refreshAll();
+    setPublishTab('sidebar');
+    if (unsaved) markDirty();
+    else markClean();
+  }
+
+  async function restoreLinkedFolder() {
+    if (!isFsAccessSupported()) return;
+    try {
+      const saved = await loadHandle();
+      if (!saved) return;
+      const { handle, site } = saved;
+      if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
+        folderStatus.textContent = 'استخدم «فتح» للسماح بقراءة مجلد المشروع';
+        return;
+      }
+      // لا نربط مجلداً بمشروع فارغ. نستعيد محتواه أولاً بعد التحقق من الموقع.
+      const project = await openProjectFromFolder(handle, {
+        exact: true,
+        accept: p => siteAddress(p.meta.link) === site && p.copyOfSite !== site,
+        onMissing: () => false
+      });
+      if (project) showProject(project);
+      else folderStatus.textContent = 'تغيّر المشروع المرتبط. اختر مجلده من «فتح»';
     } catch (err) {
       console.warn('[Webby] restoreLinkedFolder:', err);
+      folderStatus.textContent = 'تعذّرت الاستعادة. اختر مجلد المشروع من «فتح»';
     }
   }
 
@@ -458,6 +612,7 @@ export function initApp(root) {
         const input = await showPrompt('رابط موقعك:', url);
         if (input === null) return;
         project.meta.link = normalizeUrl(input);
+        markDirty();
         refreshAll();
       });
       actions.appendChild(editBtn);
@@ -502,6 +657,7 @@ export function initApp(root) {
         const input = await showPrompt('رابط موقعك:', 'https://');
         if (!input) return;
         project.meta.link = normalizeUrl(input);
+        markDirty();
         refreshAll();
       });
       actions.appendChild(addBtn);
@@ -556,8 +712,7 @@ export function initApp(root) {
 
     const previewSection = root.querySelector('.preview');
     if (previewSection?.classList.contains('fullscreen')) {
-      previewSection.classList.remove('fullscreen');
-      document.body.classList.remove('preview-fullscreen-open');
+      setFullscreen(false);
     }
 
     if (viewName !== 'thisweb') {
@@ -575,6 +730,7 @@ export function initApp(root) {
 
     if (viewName === 'publish') {
       refreshPreview();
+      setTimeout(applyPreviewScale, 80);
     }
 
     if (viewName === 'search') {
@@ -618,7 +774,7 @@ export function initApp(root) {
       updatePreview(previewFrame, project, {
         onAction: (action) => {
           if (action === 'thisweb') {
-            navigatePreviewTo('index.html');
+            navigatePreviewTo(previewFrame, 'index.html');
             return;
           }
           if (['search', 'web', 'bookmarks', 'publish'].includes(action)) {
@@ -627,6 +783,8 @@ export function initApp(root) {
         }
       })
     );
+    // إعادة التطبيق بعد تحديث الـiframe (المحتوى يغيّر الـscrollbar)
+    requestAnimationFrame(applyPreviewScale);
   }
 
   function deleteSection(sectionId) {
@@ -636,6 +794,7 @@ export function initApp(root) {
     if (idx === -1) return;
     project.sections.splice(idx, 1);
     if (selectedSectionId === sectionId) selectedSectionId = null;
+    markDirty();
     refreshAll();
   }
 
@@ -645,6 +804,7 @@ export function initApp(root) {
 
     sidebarList.innerHTML = '';
     const sorted = project.sections.slice().sort((a, b) => a.order - b.order);
+    const home = sorted.find(section => section.visible);
 
     sorted.forEach((section, index) => {
       const row = document.createElement('div');
@@ -656,7 +816,14 @@ export function initApp(root) {
         btn.classList.add('active');
       }
 
-      const iconName = getSectionIcon(section.type);
+      const isHome = section === home;
+      if (isHome) {
+        btn.classList.add('is-home');
+        btn.title = 'الصفحة الرئيسية';
+        btn.setAttribute('aria-label', section.title + '، الصفحة الرئيسية');
+      }
+      if (!section.visible) btn.classList.add('is-hidden-section');
+      const iconName = isHome ? 'house' : getSectionIcon(section.type);
       btn.innerHTML = `
         <span class="section-btn-icon">${getIcon(iconName, 18)}</span>
         <span class="section-btn-label"></span>
@@ -668,6 +835,8 @@ export function initApp(root) {
         selectedSectionId = section.id;
         renderSidebar();
         renderEditor();
+        syncEditorSubtabs();
+        setPublishTab('editor');
       });
       row.appendChild(btn);
 
@@ -691,6 +860,7 @@ export function initApp(root) {
         const tmp = section.order;
         section.order = sorted[index - 1].order;
         sorted[index - 1].order = tmp;
+        markDirty();
         renderSidebar();
         refreshPreview();
       });
@@ -705,6 +875,7 @@ export function initApp(root) {
         const tmp = section.order;
         section.order = sorted[index + 1].order;
         sorted[index + 1].order = tmp;
+        markDirty();
         renderSidebar();
         refreshPreview();
       });
@@ -715,7 +886,6 @@ export function initApp(root) {
 
     document.getElementById('tool-media').classList.toggle('active', currentTab === 'media');
     document.getElementById('tool-settings').classList.toggle('active', currentTab === 'settings');
-    document.getElementById('tool-network').classList.toggle('active', currentTab === 'network');
   }
 
   function renderEditor() {
@@ -727,7 +897,7 @@ export function initApp(root) {
       const wrap = document.createElement('div');
       editorPanel.appendChild(wrap);
       safe('renderSettingsEditor', () =>
-        renderSettingsEditor(wrap, project, () => refreshPreview())
+        renderSettingsEditor(wrap, project, () => { markDirty(); refreshPreview(); })
       );
       return;
     }
@@ -737,17 +907,7 @@ export function initApp(root) {
       const wrap = document.createElement('div');
       editorPanel.appendChild(wrap);
       safe('renderMediaManager', () =>
-        renderMediaManager(wrap, refreshPreview)
-      );
-      return;
-    }
-
-    if (currentTab === 'network') {
-      editorPanel.innerHTML = '<h2>الشبكة</h2>';
-      const wrap = document.createElement('div');
-      editorPanel.appendChild(wrap);
-      safe('renderNetworkEditor', () =>
-        renderNetworkEditor(wrap, project, () => refreshPreview())
+        renderMediaManager(wrap, () => { markDirty(); refreshPreview(); }, projectAction, project)
       );
       return;
     }
@@ -783,7 +943,11 @@ export function initApp(root) {
     editorPanel.appendChild(formWrapper);
 
     safe('renderSectionEditor', () =>
-      renderSectionEditor(formWrapper, section, refreshPreview, project)
+      renderSectionEditor(formWrapper, section, ({ sidebar = false } = {}) => {
+        markDirty();
+        if (sidebar) renderSidebar();
+        refreshPreview();
+      }, project, projectAction)
     );
   }
 
@@ -791,178 +955,140 @@ export function initApp(root) {
     const project = getCurrentProject();
     if (!project) return;
     if (!selectedSectionId || !project.sections.find((s) => s.id === selectedSectionId)) {
-      selectedSectionId = project.sections[0]?.id || null;
+      const sorted = project.sections.slice().sort((a, b) => a.order - b.order);
+      selectedSectionId = (sorted.find(s => s.visible) || sorted[0])?.id || null;
     }
     refreshPreview();
     renderSidebar();
     renderEditor();
     renderThisWeb();
+    syncEditorSubtabs();
   }
 
-  /* ===== New ===== */
-  document.getElementById('btn-new').addEventListener('click', async () => {
-    const name =
-      (await showPrompt('اسم المشروع:', 'My Artist Website')) || 'My Artist Website';
-    newProject(name);
-    selectedSectionId = null;
-    currentTab = 'content';
-    resetPreviewPage();
-    refreshAll();
-  });
+  /* ===== حفظ المشروع والتبديل بين المشاريع ===== */
+  async function saveCurrent({ as = false, switching = false } = {}) {
+    const project = getCurrentProject();
+    const active = projectFolder(project);
+    let choice = (active || (!bundleMode && isFsAccessSupported())) ? 'folder' : 'bundle';
+    if (as) {
+      const options = [];
+      if (isFsAccessSupported()) options.push({ value: 'folder', label: 'مجلد مستقل على الجهاز' });
+      options.push({ value: 'bundle', label: 'حزمة .webby مع الوسائط' });
+      options.push({ value: 'json', label: 'تصدير .json فقط دون الوسائط' });
+      choice = await showSelect('حفظ باسم', options);
+      if (!choice) return false;
+    }
+    if (choice === 'json') {
+      // لا يُغني تصدير البيانات وحدها عن حفظ المشروع ووسائطه.
+      saveProjectAsJson(project);
+      return false;
+    }
 
-  /* ===== Open ===== */
+    const site = siteAddress(project.meta.link);
+    // لا ننقل الارتباط قبل نجاح الكتابة. تظل النسخة الأصلية كما هي عند الإلغاء.
+    const target = as && active ? { ...project, copyOfSite: site } : project;
+    if (choice === 'folder') {
+      const folder = !as && active ? active : await pickFolder();
+      if (!(await ensurePermission(folder))) throw new Error('لم يُمنح إذن الحفظ في المجلد.');
+      await saveProjectToFolder(target, folder);
+    } else {
+      const confirmed = await saveProjectAsBundle(target);
+      if (!confirmed && switching && !(await showConfirm(
+        'تأكّد من اكتمال تنزيل حزمة .webby قبل مغادرة المشروع.', 'اكتمل التنزيل، متابعة'
+      ))) return false;
+    }
+
+    if (target !== project) {
+      replaceProject(target);
+      refreshAll();
+    }
+    bundleMode = choice === 'bundle';
+    updateFolderStatus();
+    if (!bundleMode) await rememberProject(target);
+    markClean();
+    return true;
+  }
+
+  async function canLeaveProject() {
+    if (!isDirty) return true;
+    const action = await askBeforeSwitch(getCurrentProject().meta.name);
+    if (action === 'save') return saveCurrent({ switching: true });
+    return action === 'discard';
+  }
+
+  document.getElementById('btn-new').addEventListener('click', () => projectAction(async () => {
+    if (!await canLeaveProject()) return;
+    const name = await showPrompt('اسم المشروع', 'My Artist Website');
+    if (name === null) return;
+    showProject(newProject(name.trim() || 'My Artist Website'), { unsaved: true });
+  }));
+
+  const onMissing = message => showConfirm(message + ' هل تود فتح المشروع دونها؟', 'فتح دونها');
+
   document.getElementById('btn-open').addEventListener('click', async () => {
     const options = [];
     if (isFsAccessSupported()) {
       options.push({ value: 'folder', label: '📁 مجلد مشروع (موصى به)' });
     }
-    options.push({
-      value: 'file',
-      label: 'ملف مشروع أو حزمة (.webby / .zip / .json)'
-    });
-
-    const choice = await showSelect('فتح من:', options);
+    options.push({ value: 'file', label: 'ملف مشروع أو حزمة (.webby / .zip / .json)' });
+    const choice = await showSelect('فتح من', options);
     if (!choice) return;
-
     if (choice === 'file') {
       fileInput.value = '';
       fileInput.click();
       return;
     }
-
-    try {
-      const dirHandle = await pickFolder();
-      const ok = await ensurePermission(dirHandle, 'readwrite');
-      if (!ok) {
-        await showConfirm('لم يتم منح الإذن لقراءة المجلد.', 'حسنًا');
-        return;
-      }
-      const project = await openProjectFromFolder(dirHandle);
-      linkedFolderHandle = dirHandle;
-      await saveHandle(dirHandle);
-      updateFolderStatus();
-      replaceProject(project);
-      selectedSectionId = null;
-      currentTab = 'content';
-      resetPreviewPage();
-      refreshAll();
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-      console.error(err);
-      await showConfirm('فشل فتح المجلد: ' + err.message, 'حسنًا');
-    }
+    await projectAction(async () => {
+      const folder = await pickFolder();
+      if (!await canLeaveProject()) return;
+      const project = await openProjectFromFolder(folder, { onMissing });
+      if (!project) return;
+      showProject(project);
+      await rememberProject(project);
+    });
   });
 
-  fileInput.addEventListener('change', async () => {
+  fileInput.addEventListener('change', () => projectAction(async () => {
     const file = fileInput.files?.[0];
-    if (!file) return;
-    try {
-      const project = await openProjectFromFile(file);
-      replaceProject(project);
-      selectedSectionId = null;
-      currentTab = 'content';
-      resetPreviewPage();
-      refreshAll();
-    } catch (err) {
-      console.error(err);
-      await showConfirm('فشل فتح المشروع: ' + err.message, 'حسنًا');
-    }
-  });
+    if (!file || !await canLeaveProject()) return;
+    const project = await openProjectFromFile(file, { onMissing });
+    if (project) showProject(project, { bundle: true });
+  }));
 
-  /* ===== Save ===== */
-  document.getElementById('btn-save').addEventListener('click', async () => {
-    const project = getCurrentProject();
-    if (!project) return;
-
-    if (linkedFolderHandle) {
-      try {
-        const ok = await ensurePermission(linkedFolderHandle, 'readwrite');
-        if (!ok) {
-          await showConfirm('لم يتم منح الإذن للحفظ.', 'حسنًا');
-          return;
-        }
-        await saveProjectToFolder(project, linkedFolderHandle);
-        await showConfirm('تم الحفظ في المجلد المرتبط.', 'حسنًا');
-        return;
-      } catch (err) {
-        console.error(err);
-        await showConfirm('فشل الحفظ في المجلد: ' + err.message, 'حسنًا');
-        return;
-      }
-    }
-
-    try {
-      await saveProjectAsBundle(project);
-    } catch (err) {
-      console.error(err);
-      await showConfirm('فشل الحفظ: ' + err.message, 'حسنًا');
-    }
-  });
-
-  /* ===== Save As ===== */
-  document.getElementById('btn-save-as').addEventListener('click', async () => {
-    const project = getCurrentProject();
-    if (!project) return;
-
-    const options = [];
-    if (isFsAccessSupported()) {
-      options.push({ value: 'folder', label: '📁 مجلد على جهازك (Chrome/Edge)' });
-    }
-    options.push({ value: 'bundle', label: 'حزمة .webby (مع الوسائط)' });
-    options.push({ value: 'json', label: 'ملف .json فقط (بدون وسائط)' });
-
-    const choice = await showSelect('حفظ باسم:', options);
-    if (!choice) return;
-
-    try {
-      if (choice === 'folder') {
-        const dirHandle = await pickFolder();
-        const ok = await ensurePermission(dirHandle, 'readwrite');
-        if (!ok) {
-          await showConfirm('لم يتم منح الإذن.', 'حسنًا');
-          return;
-        }
-        await saveProjectToFolder(project, dirHandle);
-        linkedFolderHandle = dirHandle;
-        await saveHandle(dirHandle);
-        updateFolderStatus();
-        await showConfirm('تم الربط والحفظ في المجلد.', 'حسنًا');
-      } else if (choice === 'bundle') {
-        await saveProjectAsBundle(project);
-      } else {
-        saveProjectAsJson(project);
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-      console.error(err);
-      await showConfirm('فشل الحفظ: ' + err.message, 'حسنًا');
-    }
-  });
+  document.getElementById('btn-save').addEventListener('click', () =>
+    projectAction(() => saveCurrent()));
+  document.getElementById('btn-save-as').addEventListener('click', () =>
+    projectAction(() => saveCurrent({ as: true })));
 
   /* ===== Export ===== */
-  document.getElementById('btn-export-html').addEventListener('click', () => {
-    const project = getCurrentProject();
-    if (!project) return;
-    exportAsSingleHtml(project);
-  });
+  async function confirmSharedFiles(project, firstPageOnly = false) {
+    const target = firstPageOnly
+      ? { ...project, sections: getVisibleSections(project).slice(0, 1) }
+      : project;
+    const files = sharedHiddenMedia(project, collectUsedMediaIds(target));
+    if (!files.length) return true;
+    return showConfirm(
+      `بعض الملفات المخفية في موضع محدد ستبقى متاحة للزوار لأنها مستخدمة أيضاً في موضع ظاهر، ومنها ${files.slice(0, 3).join('، ')}. هل تريد المتابعة؟`,
+      'متابعة التصدير'
+    );
+  }
 
-  document.getElementById('btn-export-zip').addEventListener('click', async () => {
+  document.getElementById('btn-export-html').addEventListener('click', () => projectAction(async () => {
     const project = getCurrentProject();
-    if (!project) return;
+    if (await confirmSharedFiles(project, true)) await exportAsSingleHtml(project);
+  }));
 
+  document.getElementById('btn-export-zip').addEventListener('click', () => projectAction(async () => {
+    if (!await confirmSharedFiles(getCurrentProject())) return;
     const progress = showProgress('جاري تجهيز التصدير...');
-
     try {
-      await exportAsZip(project, ({ phase, current, total }) => {
+      await exportAsZip(getCurrentProject(), ({ phase, current, total }) => {
         progress.update(phase, current, total);
       });
+    } finally {
       progress.close();
-    } catch (err) {
-      progress.close();
-      console.error(err);
-      await showConfirm('فشل التصدير: ' + err.message, 'حسنًا');
     }
-  });
+  }));
 
   /* ===== Add Section ===== */
   document.getElementById('btn-add-section').addEventListener('click', async () => {
@@ -1000,6 +1126,7 @@ export function initApp(root) {
     selectedSectionId = newSec.id;
     currentTab = 'content';
     setView('publish');
+    markDirty();
     refreshAll();
   });
 
@@ -1008,18 +1135,16 @@ export function initApp(root) {
     currentTab = 'media';
     renderSidebar();
     renderEditor();
+    syncEditorSubtabs();
+    setPublishTab('editor');
   });
 
   document.getElementById('tool-settings').addEventListener('click', () => {
     currentTab = 'settings';
     renderSidebar();
     renderEditor();
-  });
-
-  document.getElementById('tool-network').addEventListener('click', () => {
-    currentTab = 'network';
-    renderSidebar();
-    renderEditor();
+    syncEditorSubtabs();
+    setPublishTab('editor');
   });
 
   /* ===== Bottom Bar ===== */
@@ -1055,9 +1180,79 @@ export function initApp(root) {
     }
   }
 
+  /* ===== Auto-fit preview (zoom-based) ===== */
+  const __PREVIEW_WIDTHS = { desktop: 1280, tablet: 768, mobile: 390 };
+  const __ZOOM_SUPPORTED = (() => {
+    const el = document.createElement('div');
+    el.style.zoom = '0.5';
+    return el.style.zoom === '0.5';
+  })();
+
+  function applyPreviewScale() {
+    if (!previewStage || !previewFrame) return;
+
+    // Reset previous inline styles
+    previewFrame.style.zoom = '';
+    previewFrame.style.transform = '';
+    previewFrame.style.transformOrigin = '';
+    previewFrame.style.width = '';
+    previewFrame.style.height = '';
+    previewFrame.style.marginLeft = '';
+
+    const stageW = previewStage.clientWidth;
+    const stageH = previewStage.clientHeight;
+    if (stageW < 80 || stageH < 80) return; // hidden or too small
+
+    const mode = previewStage.dataset.size || 'desktop';
+    const targetW = __PREVIEW_WIDTHS[mode] || 1280;
+
+    const stageStyle = getComputedStyle(previewStage);
+    const availW = stageW - parseFloat(stageStyle.paddingLeft) - parseFloat(stageStyle.paddingRight);
+    const availH = stageH - parseFloat(stageStyle.paddingTop) - parseFloat(stageStyle.paddingBottom);
+    const scale = Math.min(1, availW / targetW);
+
+    previewFrame.style.width = targetW + 'px';
+
+    if (scale >= 0.999) {
+      // Fits without scaling
+      previewFrame.style.height = availH + 'px';
+      return;
+    }
+
+    // Scale to fit both dimensions
+    previewFrame.style.height = (availH / scale) + 'px';
+
+    if (__ZOOM_SUPPORTED) {
+      previewFrame.style.zoom = String(scale);
+    } else {
+      // Fallback for older browsers (Firefox <126)
+      previewFrame.style.transform = `scale(${scale})`;
+      previewFrame.style.transformOrigin = 'top center';
+    }
+  }
+
+  // Re-apply automatically when the stage size changes
+  // (tab switch, view switch, window resize, tablet layout, etc.)
+  if (typeof ResizeObserver !== 'undefined' && previewStage) {
+    let __roTimer = null;
+    const __ro = new ResizeObserver(() => {
+      clearTimeout(__roTimer);
+      __roTimer = setTimeout(applyPreviewScale, 60);
+    });
+    __ro.observe(previewStage);
+    window.__webbyPreviewRO = __ro; // for debugging
+  }
+
+  // Re-apply when the user changes the preview mode
   sizeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setPreviewSize(btn.dataset.size));
+    btn.addEventListener('click', () => {
+      setPreviewSize(btn.dataset.size);
+      requestAnimationFrame(applyPreviewScale);
+    });
   });
+
+  // Initial apply
+  requestAnimationFrame(applyPreviewScale);
 
   let savedSize = 'desktop';
   try {
@@ -1069,6 +1264,7 @@ export function initApp(root) {
 
   /* ===== Fullscreen preview ===== */
   function setFullscreen(on) {
+    requestAnimationFrame(applyPreviewScale);
     if (on) {
       previewSection.classList.add('fullscreen');
       fsBtn.textContent = '✕';
@@ -1101,6 +1297,7 @@ export function initApp(root) {
   /* ===== تشغيل أولي ===== */
   newProject('My Artist Website');
   refreshAll();
+  markClean();
 
   // استعد آخر view (مع تحويل "yourweb" القديم إلى "publish")
   let savedView = 'thisweb';
@@ -1124,5 +1321,17 @@ export function initApp(root) {
 
   setView(savedView);
 
-  restoreLinkedFolder();
+  projectAction(restoreLinkedFolder);
+
+    /* ===== قبل الإغلاق: تحذير إذا توجد تغييرات غير محفوظة ===== */
+  window.addEventListener('beforeunload', (e) => {
+    if (!isDirty) return;
+    // يمكن تعطيل التحذير أثناء التطوير:
+    // localStorage.setItem('webby-suppress-unload', '1') في الكونسول
+    try {
+      if (localStorage.getItem('webby-suppress-unload') === '1') return;
+    } catch { /* ignore */ }
+    e.preventDefault();
+    e.returnValue = '';
+  });
 }

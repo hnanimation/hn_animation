@@ -65,7 +65,7 @@ export default defineConnector({
             source: 'external'
           },
           mediaUrl: `https://archive.org/embed/${id}`,
-          videoMode: 'embed',
+          videoMode: 'external',
           duration: null,
           license: null,
           raw: doc

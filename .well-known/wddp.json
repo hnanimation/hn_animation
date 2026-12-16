@@ -1,0 +1,58 @@
+{
+  "wddp_version": "0.1",
+  "wddp_version_supported": [
+    "0.1"
+  ],
+  "site_id": "hnanimation.github.io",
+  "url": "https://hnanimation.github.io/hn_animation/",
+  "name": {
+    "ar": "hn_animation"
+  },
+  "language": "ar",
+  "dir": "rtl",
+  "generator": {
+    "name": "Webby",
+    "version": "0.1.0",
+    "min_compatible": "0.1.0"
+  },
+  "generated_at": "2026-12-16T18:53:18.643Z",
+  "generated_at_unix": 1797447198,
+  "revision": "ddb78ecebbd0f341afa4080af43134e2",
+  "capabilities": {
+    "catalog": {
+      "enabled": true,
+      "total_items": 15,
+      "batch_size": 100
+    },
+    "search": {
+      "enabled": false
+    },
+    "changes": {
+      "enabled": true,
+      "history_depth": 1,
+      "auto_generated": true
+    },
+    "incremental": {
+      "enabled": true,
+      "strategy": "client-side"
+    }
+  },
+  "endpoints": {
+    "feed": "webby-feed.json",
+    "catalog": "wddp/catalog.json",
+    "changes": "wddp/changes.json",
+    "search": null,
+    "sitemap": "sitemap.xml",
+    "icon": "assets/icon-192.png"
+  },
+  "access": {
+    "cors": null,
+    "auth_required": false,
+    "rate_limit": null,
+    "license": null
+  },
+  "bundle": {
+    "websites": [],
+    "feeds": []
+  }
+}

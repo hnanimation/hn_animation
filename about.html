@@ -18,6 +18,8 @@
 <link rel="canonical" href="https://hnanimation.github.io/hn_animation/about.html" />
 <meta name="theme-color" content="#ff5577" />
 <link rel="icon" href="assets/asset_media_382tfuzk.webp" />
+<link rel="manifest" href="manifest.json" />
+<link rel="wddp" type="application/json" href="wddp.json" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -27,22 +29,23 @@
     <div class="site-brand">
       <div class="site-brand-row">
         <img class="site-logo" src="assets/logo.webp" alt="hn_animation" draggable="false" />
-        <h1 class="site-name">hn_animation</h1>
+        <h1 class="site-name"><bdi>hn_animation</bdi></h1>
       </div>
       
-        <p class="site-description">
-          <span class="desc-text">هذا مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة فنان انميشن مستقل يحاول اصلاح الوضع بما ي…</span>
-          <button class="desc-more" type="button"
-            data-full-desc="هذا مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة فنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي اكتب نبذة عنك هنا.هذا 
+      <p class="site-description"><span class="desc-text">هذا مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة فنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي اكتب نبذة عنك هنا.هذا 
 مثال لموقع فنان خاص يمكن ربطه بالانترنت عبر اداة مجانية
-فنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي">المزيد</button>
-        </p>
-      <a class="site-link" href="https://hnanimation.github.io/hn_animation/" target="_blank" rel="noopener">https://hnanimation.github.io/hn_animation/</a>
+فنان انميشن مستقل يحاول اصلاح الوضع بما يمكنه وحث الاخرين على الاصلاح ايضا بشكل جماعي</span> <button class="desc-more" type="button" aria-haspopup="dialog" hidden>المزيد</button></p>
+      <a class="site-link" dir="ltr" href="https://hnanimation.github.io/hn_animation/" target="_blank" rel="noopener">https://hnanimation.github.io/hn_animation/</a>
     </div>
   
 </header>
 <nav class="site-nav">
-  <a href="portfolio.html">Portfolio</a><a href="posts.html">Posts</a><a href="about.html" class="active">About</a><a href="contact.html">Contact</a><a href="network.html">الشبكة</a>
+  
+    <div class="site-nav-list"><a href="portfolio.html">Portfolio</a><a href="posts.html">Posts</a><a href="about.html" class="active" aria-current="page">About</a><a href="contact.html">Contact</a></div>
+    <input id="section-search" type="search" aria-label="بحث في هذا القسم" placeholder="بحث في هذا القسم" autocomplete="off" hidden />
+    <button class="site-find" type="button" aria-controls="section-search" aria-expanded="false"
+      aria-label="بحث في هذا القسم" data-close="إغلاق البحث" hidden></button>
+    <p class="section-no-results" role="status" hidden>لا توجد منشورات مطابقة.</p>
 </nav>
 <main>
 
@@ -60,20 +63,50 @@
 
 
 
-<dialog id="webby-card-modal" class="wcm" aria-label="Card details">
-  <button class="wcm-close" type="button" aria-label="Close">✕</button>
-  <div class="wcm-scroll">
-    <img class="wcm-image" alt="" draggable="false" />
-    <h2 class="wcm-title"></h2>
-    <div class="wcm-meta"></div>
-    <p class="wcm-desc"></p>
-    <div class="wcm-tags"></div>
+<p class="wcm-unavailable" role="status" hidden>هذا المنشور غير متاح.</p>
+<dialog id="webby-card-modal" class="wcm" aria-labelledby="wcm-heading" data-default-title="منشور"
+  data-site-base="https://hnanimation.github.io/hn_animation/">
+  <div class="wcm-toolbar">
+    <button type="button" class="wcm-previous" title="رجوع للمنشور السابق" aria-label="رجوع للمنشور السابق" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+    </button>
+    <div class="wcm-location"><bdi>hn_animation</bdi><bdi class="wcm-section"></bdi></div>
+    <button class="wcm-action wcm-share" type="button" aria-label="مشاركة" title="مشاركة" aria-controls="wcm-link-panel">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
+      <span>مشاركة</span>
+    </button>
+    <button class="wcm-action wcm-copy-link" type="button" aria-label="نسخ الرابط" title="نسخ الرابط" aria-controls="wcm-link-panel">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
+      <span>نسخ الرابط</span>
+    </button>
+    <button class="wcm-close" type="button" aria-label="إغلاق" title="إغلاق" autofocus><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="wcm-link-panel" hidden>
+    <label for="wcm-link">رابط المنشور</label>
+    <input id="wcm-link" type="text" dir="ltr" readonly />
+    <button class="wcm-action" type="button">نسخ الرابط</button>
+  </div>
+  <div class="wcm-notice" role="status" data-copied="تم نسخ الرابط" data-no-url="حدّد رابط الموقع في الإعدادات قبل المشاركة."></div>
+  <div class="wcm-layout" dir="ltr">
+    <article class="wcm-post" dir="rtl" tabindex="-1" aria-labelledby="wcm-heading">
+      <div class="wcm-stage" hidden></div>
+      <div class="wcm-copy">
+        <h2 class="wcm-title" id="wcm-heading" dir="auto" aria-live="polite"></h2>
+        <div class="wcm-meta"></div>
+        <div class="wcm-content" data-error="تعذّر تحميل الوسائط."></div>
+        <div class="wcm-tags"></div>
+      </div>
+    </article>
+    <aside class="wcm-related" dir="rtl" aria-labelledby="wcm-suggestions" hidden>
+      <h3 id="wcm-suggestions">مقترحات</h3>
+      <div class="wcm-list"></div>
+    </aside>
   </div>
 </dialog>
-<dialog id="webby-desc-modal" class="wcm" aria-label="Site description">
-  <button class="wdm-close" type="button" aria-label="Close">✕</button>
+<dialog id="webby-desc-modal" class="wcm" aria-label="وصف الموقع">
+  <button class="wdm-close" type="button" aria-label="إغلاق"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <div class="wcm-scroll">
-    <h2 class="wcm-title">الوصف</h2>
+    <h2 class="wcm-title">وصف الموقع</h2>
     <p class="wdm-body"></p>
   </div>
 </dialog>

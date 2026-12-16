@@ -41,6 +41,31 @@ export function showConfirm(message, okLabel = 'تأكيد') {
   });
 }
 
+// إغلاق الحوار أو الضغط على Escape يبقي المشروع الحالي كما هو.
+export function askBeforeSwitch(projectName) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal';
+    dialog.dir = 'rtl';
+    dialog.innerHTML = `
+      <form method="dialog">
+        <p>توجد تغييرات غير محفوظة في «${escapeHtml(projectName)}».</p>
+        <div class="modal-actions" style="flex-wrap: wrap">
+          <button value="cancel">إلغاء</button>
+          <button value="discard" class="danger">المتابعة دون حفظ</button>
+          <button value="save" class="ok" autofocus>حفظ التغييرات</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue || 'cancel');
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 export function showPrompt(message, defaultValue = '') {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');

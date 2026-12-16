@@ -90,7 +90,7 @@ async function fetchVideos(query, page, perPage, signal, key) {
         originalUrl: video.url,
         thumbnail: { url: video.image || '', source: 'external' },
         mediaUrl: file.link,
-        videoMode: 'direct',
+        videoMode: 'external',
         duration: video.duration || null,
         license: 'Pexels License',
         raw: video
@@ -111,6 +111,22 @@ export default defineConnector({
     thumbnail: true,
     open_original: true
   },
+
+    async count(query, { signal, apiKeys = {}, filter = 'all' } = {}) {
+    const key = apiKeys['pexels_key'];
+    if (!key) return null;
+
+    const path = filter === 'video' ? 'videos/search' : 'v1/search';
+    const url = `https://api.pexels.com/${path}?query=${encodeURIComponent(query)}&per_page=1`;
+    const res = await fetch(url, {
+      signal,
+      headers: { Authorization: key },
+    });
+    if (!res.ok) throw new Error(`Pexels ${res.status}`);
+    const data = await res.json();
+    return data.total_results || 0;
+  },
+  
   async search(query, { page = 1, perPage = 20, signal, apiKeys = {}, filter = 'all' } = {}) {
     const key = apiKeys['pexels_key'];
     if (!key) return [];

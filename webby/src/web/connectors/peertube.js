@@ -21,6 +21,16 @@ export default defineConnector({
     thumbnail: true,
     open_original: true
   },
+
+    async count(query, { signal, apiKeys = {} } = {}) {
+    const instance = (apiKeys['peertube_instance'] || DEFAULT_INSTANCE).replace(/\/$/, '');
+    const url = `${instance}/api/v1/search/videos?search=${encodeURIComponent(query)}&count=1`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`PeerTube ${res.status}`);
+    const data = await res.json();
+    return data.total || 0;
+  },
+  
   async search(query, { page = 1, perPage = 20, signal, apiKeys = {}, filter = 'all' } = {}) {
     // PeerTube فيديو فقط
     if (filter === 'image') return [];
@@ -35,9 +45,9 @@ export default defineConnector({
       `&start=${start}` +
       `&sort=-match`;
 
-    // timeout إضافي داخل connector (4s)
+    // timeout إضافي داخل connector (8s)
 const internalCtrl = new AbortController();
-const internalTimeout = setTimeout(() => internalCtrl.abort(), 4000);
+const internalTimeout = setTimeout(() => internalCtrl.abort(), 8000);
 
 // ربط الإشارتين
 signal?.addEventListener('abort', () => internalCtrl.abort());
@@ -89,7 +99,7 @@ if (!res.ok) {
           originalUrl: watch,
           thumbnail: { url: thumb, source: 'external' },
           mediaUrl: embed,
-          videoMode: 'embed',
+          videoMode: 'external',
           duration: video.duration || null,
           license: video.licence?.label || null,
           raw: video

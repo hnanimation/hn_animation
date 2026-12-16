@@ -1,19 +1,12 @@
 import {
   renderIndexPage,
   renderSectionPage,
-  renderNetworkPage,
   renderSiteCss,
   getVisibleSections,
   getPageFilename
 } from './page-renderer.js';
-import {
-  getMedia,
-  getAssetPath,
-  getThumbPath,
-  getLogoExportPath,
-  getBannerExportPath,
-  getAdminExportPath
-} from '../core/media.js';
+import { getMedia, getAssetPath, isImageMedia, matchesMedia } from '../core/media.js';
+import { postBlocks } from '../core/project-serializer.js';
 import { SITE_SCRIPT } from './site-script.js';
 
 function escapeXml(s) {
@@ -37,9 +30,6 @@ function buildSitemap(project) {
   visible.forEach((s) => {
     urls.push(`${base}/${getPageFilename(s, project.sections)}`);
   });
-  if (project.meta?.network?.enabled) {
-    urls.push(`${base}/network.html`);
-  }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${escapeXml(u)}</loc></url>`).join('\n')}
@@ -60,29 +50,16 @@ export function renderSite(project, options = {}) {
   const files = {};
   const visible = getVisibleSections(project);
 
-  // مسارات التصدير المخصصة (اختيارية، تُستخدم في ZIP)
-  const exportAssets = options.exportAssets || false;
-
-  const logoUrl = exportAssets && project.meta?.logo
-    ? getLogoExportPath()
-    : '';
-  const bannerUrl = exportAssets && project.meta?.banner
-    ? getBannerExportPath()
-    : '';
-  const adminResolver = exportAssets
-    ? (id) => getAdminExportPath(id)
-    : null;
-
   const opts = {
     inlineCss: false,
-    resolveMedia: (id) => getAssetPath(id),
-    resolveThumb: options.resolveThumb || ((id) => getThumbPath(id)),
+    resolveMedia: options.resolveMedia || getAssetPath,
+    resolveThumb: options.resolveThumb,
     author: project.meta?.username || project.meta?.name || '',
     admins: project.meta?.admins || [],
     siteLogo: project.meta?.logo || '',
-    logoUrl,
-    bannerUrl,
-    adminResolver
+    logoUrl: options.logoUrl,
+    bannerUrl: options.bannerUrl,
+    adminResolver: options.adminResolver
   };
 
   files['index.html'] = renderIndexPage(project, opts);
@@ -91,9 +68,6 @@ export function renderSite(project, options = {}) {
     files[fname] = renderSectionPage(project, section, opts);
   });
 
-  if (project.meta?.network?.enabled) {
-    files['network.html'] = renderNetworkPage(project, opts);
-  }
 
   files['style.css'] = renderSiteCss(project);
   files['script.js'] = SITE_SCRIPT;
@@ -107,28 +81,43 @@ export function renderSite(project, options = {}) {
 
 export function collectUsedMediaIds(project) {
   const ids = new Set();
-
-  if (project.meta?.logo && getMedia(project.meta.logo)) {
-    ids.add(project.meta.logo);
-  }
-  if (project.meta?.banner && getMedia(project.meta.banner)) {
-    ids.add(project.meta.banner);
-  }
-  if (Array.isArray(project.meta?.admins)) {
-    project.meta.admins.forEach((admin) => {
-      if (admin.image && getMedia(admin.image)) {
-        ids.add(admin.image);
+  const authors = new Set();
+  const addImage = id => {
+    if (isImageMedia(getMedia(id))) ids.add(id);
+  };
+  addImage(project.meta?.logo);
+  addImage(project.meta?.banner);
+  for (const section of getVisibleSections(project)) {
+    for (const item of section.content?.items || []) {
+      for (const block of item.blocks) {
+        if (!matchesMedia(getMedia(block.mediaId), block.type)) continue;
+        ids.add(block.mediaId);
+        if (block.type === 'video') addImage(block.posterId);
       }
-    });
-  }
-  project.sections.forEach((s) => {
-    const items = s.content?.items;
-    if (Array.isArray(items)) {
-      items.forEach((item) => {
-        if (item.image && getMedia(item.image)) ids.add(item.image);
-      });
+      if (item.authorId) authors.add(item.authorId);
     }
-  });
-
+  }
+  for (const admin of project.meta?.admins || []) {
+    if (authors.has(admin.id) && admin.name) addImage(admin.image);
+  }
   return Array.from(ids);
 }
+
+// الإخفاء يخص الموضع. أبلغ المالك قبل نشر ملف له استخدام ظاهر آخر.
+export function sharedHiddenMedia(project, publishedIds) {
+  const published = new Set(publishedIds);
+  const shared = new Set();
+  for (const section of project.sections) {
+    for (const item of section.content?.items || []) {
+      const postHidden = !section.visible || item.visible === false;
+      for (const block of postBlocks(item)) {
+        const hidden = postHidden || block.visible === false;
+        if (hidden && published.has(block.mediaId)) shared.add(block.mediaId);
+        if (block.type === 'video' && (hidden || block.posterVisible === false) &&
+            published.has(block.posterId)) shared.add(block.posterId);
+      }
+    }
+  }
+  return Array.from(shared, id => getMedia(id).name);
+}
+
