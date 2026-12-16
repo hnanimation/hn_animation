@@ -203,6 +203,7 @@ export const WEBBY_FILES = [
   'src/core/templates.js',
   'src/core/media.js',
   'src/core/feed.js',
+  'src/core/site-home.js',
   'src/core/wddp-reader.js',
   'src/web/safety/local-checks.js',
   'src/web/safety/observation-store.js',

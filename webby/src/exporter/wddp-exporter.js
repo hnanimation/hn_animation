@@ -135,6 +135,7 @@ export async function preparePublication(project, feed) {
     revision,
     capabilities: {
       catalog: { enabled: true, total_items: items.length, batch_size: 100 },
+      navigation: { enabled: true, home_fragment: true },
       search: { enabled: false },
       changes: { enabled: true, history_depth: 1, auto_generated: true },
       incremental: { enabled: true, strategy: 'client-side' }

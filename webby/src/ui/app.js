@@ -1,6 +1,9 @@
 import { attachSearchHistory } from '../web/ui/search-history.js';
 import { attachIntentPicker } from '../web/ui/intent-picker.js';
-import { addSearchHistory } from '../core/user-data.js';
+import { addSearchHistory, getUserData } from '../core/user-data.js';
+import { initReaderHome } from '../core/site-home.js';
+import { readWddpSite } from '../core/wddp-reader.js';
+import { publicationAddress, savedSites } from '../web/core/webby-sites.js';
 import { initWebView, showWebView, runSearch as runSearchFromWebView, clearWebFeed, removeFeedPool } from '../web/ui/view.js';
 import { newProject, getCurrentProject, replaceProject } from '../core/project.js';
 import { createSection, SECTION_TYPES, getSectionIcon } from '../core/sections.js';
@@ -192,6 +195,46 @@ export function initApp(root) {
   `;
 
   fillIcons(root);
+
+  const home = initReaderHome(root);
+  if (home) {
+    root.querySelector('.wb-home-set').onclick = () => projectAction(async () => {
+      const choices = [
+        { value: 'auto', label: 'تلقائي · أول موقع في الجلسة' },
+        { value: home.here, label: 'هذا الموقع · ' + home.here },
+        ...savedSites().filter(s => s.url !== home.here).map(s => ({ value: s.url, label: s.url })),
+        { value: 'manual', label: 'إدخال رابط موقع Webby آخر…' }
+      ];
+      if (home.pinned && !choices.some(o => o.value === home.pinned)) {
+        choices.splice(1, 0, { value: home.pinned, label: home.pinned });
+      }
+      const active = home.pinned || 'auto';
+      choices.unshift(...choices.splice(choices.findIndex(o => o.value === active), 1));
+      const choice = await showSelect('اختيار الأساسي للاكتشاف والمفضلة والنشر. يُحفظ اختيارك في هذا الموقع على هذا المتصفح فقط.', choices);
+      if (!choice || choice === active) return;
+      if (choice === 'auto') return home.save('');
+      if (choice === home.here) return home.save(home.here);
+      const input = choice === 'manual' ? await showPrompt('رابط موقعك الأساسي', home.home) : choice;
+      if (!input) return;
+      const address = publicationAddress(input);
+      if (!home.address(address)) throw new Error('تحقّق من عنوان الموقع الأساسي.');
+      if (address !== home.here && address !== home.pinned) {
+        const { subscriptions, blocked_sources: blocked } = getUserData();
+        if (Array.isArray(blocked) && (blocked.includes(address) || blocked.includes(new URL(address).hostname))) {
+          throw new Error('هذا الموقع ضمن قائمة المصادر المحظورة.');
+        }
+        const known = subscriptions?.find?.(s => s?.type === 'wddp' && s.url === address);
+        const directDescriptor = known?.directDescriptor === true ||
+          (/\/wddp\.json$/.test(input.trim()) && !input.includes('/.well-known/'));
+        const progress = showProgress('جارٍ التحقّق من الموقع الأساسي…');
+        try {
+          await readWddpSite(address, null, { directDescriptor });
+        } finally { progress.close(); }
+        if (!await showConfirm('سيُفتح اكتشافي والمفضلة والنشر في ' + address, 'اعتماد الموقع')) return;
+      }
+      home.save(address);
+    });
+  }
 
   /* ===== Publish Tabs (mobile) ===== */
   function setPublishTab(tab) {
@@ -503,7 +546,9 @@ export function initApp(root) {
       goBuilder.className = 'thisweb-btn';
       goBuilder.style.marginTop = '8px';
       goBuilder.innerHTML = `<span>${getIcon('blocks', 16)}</span> اذهب إلى البناء`;
-      goBuilder.addEventListener('click', () => setView('publish'));
+      goBuilder.addEventListener('click', () => {
+        if (!home?.visit('publish')) setView('publish');
+      });
       inner.appendChild(goBuilder);
 
       wrap.appendChild(inner);
@@ -1149,7 +1194,11 @@ export function initApp(root) {
 
   /* ===== Bottom Bar ===== */
   root.querySelectorAll('.bottom-btn[data-view]').forEach((btn) => {
-    btn.addEventListener('click', () => setView(btn.dataset.view));
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      if ((view === 'bookmarks' || view === 'publish') && home?.visit(view)) return;
+      setView(view);
+    });
   });
 
   /* ===== Preview size ===== */
@@ -1321,7 +1370,7 @@ export function initApp(root) {
 
   setView(savedView);
 
-  projectAction(restoreLinkedFolder);
+  if (!home || home.home === home.here) projectAction(restoreLinkedFolder);
 
     /* ===== قبل الإغلاق: تحذير إذا توجد تغييرات غير محفوظة ===== */
   window.addEventListener('beforeunload', (e) => {

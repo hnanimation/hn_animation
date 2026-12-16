@@ -1,5 +1,6 @@
 import { savedSites, syncSite, removeSite } from '../core/webby-sites.js';
 import { scopedUrl } from '../safety/local-checks.js';
+import { readerHome } from '../../core/site-home.js';
 
 const PAGE_SIZE = 24;
 const labels = { image: 'صورة', video: 'فيديو', audio: 'صوت' };
@@ -149,6 +150,10 @@ export function initWebbySites(root, resumeFeed) {
     url.searchParams.set('view', 'web');
     const webbySites = { address: selected, page, top: grid.scrollTop };
     history.replaceState({ ...history.state, webbySites }, '', url);
+    const navigation = current.manifest.capabilities.navigation;
+    if (navigation?.enabled === true && navigation.home_fragment === true) {
+      readerHome?.carry(event.target.closest('a[href]'));
+    }
   });
 
   window.addEventListener('pageshow', () => {

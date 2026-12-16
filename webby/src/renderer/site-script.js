@@ -1,4 +1,7 @@
+import { createSiteHome } from '../core/site-home.js';
+
 export const SITE_SCRIPT = `(function(){
+  const siteHome = (${createSiteHome.toString()})(null);
   /* One post viewer for images, text and video. */
   var cardDialog = document.getElementById('webby-card-modal');
   var descDialog = document.getElementById('webby-desc-modal');
@@ -613,6 +616,7 @@ export const SITE_SCRIPT = `(function(){
       return;
     }
 
+    if ((action === 'publish' || action === 'bookmarks') && siteHome?.visit(action)) return;
     if (action === 'publish') {
       window.location.href = 'webby/index.html?view=publish';
       return;

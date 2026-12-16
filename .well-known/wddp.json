@@ -35,6 +35,10 @@
     "incremental": {
       "enabled": true,
       "strategy": "client-side"
+    },
+    "navigation": {
+      "enabled": true,
+      "home_fragment": true
     }
   },
   "endpoints": {
