@@ -49,6 +49,7 @@ function migrateMeta(meta) {
   ensureString(meta, 'username', meta.name || 'مشروع');
   ensureString(meta, 'description', '');
   ensureString(meta, 'link', '');
+  ensureString(meta, 'announcementUrl', '');
   ensureString(meta, 'logo', '');
   ensureString(meta, 'banner', '');
   ensureString(meta, 'language', 'ar');

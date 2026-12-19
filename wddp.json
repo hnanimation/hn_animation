@@ -15,9 +15,9 @@
     "version": "0.1.0",
     "min_compatible": "0.1.0"
   },
-  "generated_at": "2026-12-19T21:55:51.030Z",
-  "generated_at_unix": 1797717351,
-  "revision": "22dafb6e75c9d3c184cfd064e1beeec9",
+  "generated_at": "2026-12-19T22:19:58.294Z",
+  "generated_at_unix": 1797718798,
+  "revision": "318d2227bccb0ad8b4ae5d52cf784817",
   "capabilities": {
     "catalog": {
       "enabled": true,
@@ -56,15 +56,12 @@
     "license": null
   },
   "discovery": {
-    "listed": true
+    "listed": true,
+    "fingerprint": "webby-wddp-v1"
   },
   "bundle": {
-    "websites": [
-      "webby-2f88e6.gitlab.io"
-    ],
-    "site_urls": [
-      "https://webby-2f88e6.gitlab.io/"
-    ],
+    "websites": [],
+    "site_urls": [],
     "feeds": []
   }
 }

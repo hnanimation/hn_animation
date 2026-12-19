@@ -2,7 +2,7 @@ import { publicAddress, mapLinks } from '../../core/site-map.js';
 import { readerHome } from '../../core/site-home.js';
 import { inspectWddpSite } from '../../core/wddp-reader.js';
 import { requirePublicRead, SourceError } from '../safety/local-checks.js';
-import { recordMapScan, sourceRecord } from './source-directory.js';
+import { recordMapScan, sourceRecord, isDiscovery } from './source-directory.js';
 import { siteName } from './webby-sites.js';
 
 const MAX_SITES = 16;
@@ -26,8 +26,8 @@ export async function discoverMap(address, { signal, progress } = {}) {
   requirePublicRead(seed.manifest, 'discovery');
   // Older publishers can supply public domain names as a starting map.
   // Every destination must still opt in at its own publication address.
-  const mapOnly = previous?.via.length === 1 && previous.via[0] === 'map';
-  const legacy = !mapOnly && seed.manifest.discovery === undefined && seed.manifest.bundle?.site_urls === undefined;
+  const implicit = previous?.via?.every(isDiscovery);
+  const legacy = !implicit && seed.manifest.discovery === undefined && seed.manifest.bundle?.site_urls === undefined;
   const listed = seed.manifest.discovery?.listed === true;
   const initial = listed || legacy ? mapLinks(seed.manifest, root) : new Set();
   const maps = new Map([[root, initial]]);

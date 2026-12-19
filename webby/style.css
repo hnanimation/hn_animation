@@ -2045,6 +2045,14 @@ body.preview-fullscreen-open {
 .public-map label.field.checkbox { display: flex; font-weight: 600; line-height: 1.5; }
 .public-map .checkbox input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .public-map label[hidden] { display: none; }
+.wb-announce [hidden] { display: none; }
+.wb-announce bdi, .wb-announce code { color: var(--accent); overflow-wrap: anywhere; user-select: all; }
+.wb-announce button { white-space: normal; height: auto; max-width: 100%; }
+.wb-announce textarea[readonly] {
+  min-height: 72px; margin: 0 0 8px; padding: 9px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text);
+  font: 13px/1.6 monospace; overflow-wrap: anywhere;
+}
 .public-map textarea { width: 100%; min-height: 106px; text-align: left; resize: vertical; }
 .public-map textarea[aria-invalid="true"] { border-color: var(--danger-text, #ff8888); }
 .publication-review p { margin: 10px 0; font-size: 13px; line-height: 1.7; }

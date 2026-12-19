@@ -5,6 +5,7 @@ import { scopedUrl } from '../safety/local-checks.js';
 import { readerHome } from '../../core/site-home.js';
 import { publicAddress } from '../../core/site-map.js';
 import { discoverMap } from '../core/site-discovery.js';
+import { discoverAnnouncements } from '../core/site-announcements.js';
 
 const PAGE_SIZE = 24;
 const labels = { image: 'صورة', video: 'فيديو', audio: 'صوت' };
@@ -121,8 +122,10 @@ export function initWebbySites(root, resumeFeed) {
   panel.innerHTML = `
     <div class="wb-sites-tools">
       <div class="wb-map-start" hidden>
-        <button type="button" data-action="map">اكتشف مواقع من هنا</button>
-        <p>سيقرأ Webby الخلاصات العامة ويعرضها تلقائياً في Web دون اشتراك. يمكنك تعطيل أي مصدر مكتشف.</p>
+        <button type="button" data-action="map">اكتشف من خريطة الموقع</button>
+        <button type="button" data-action="announcements" aria-describedby="wb-announcement-help">اكتشف بالبصمة</button>
+        <p id="wb-announcement-help">يبحث زر البصمة في GitHub وMastodon عن مواقع معلنة خارج الخريطة.
+          تظهر الخلاصات المتاحة في Web دون اشتراك. يمكنك تعطيل أي مصدر.</p>
       </div>
       <div class="wb-sites-row" hidden>
         <select aria-label="المواقع المضافة"></select>
@@ -262,7 +265,8 @@ export function initWebbySites(root, resumeFeed) {
     button('new').hidden = !!current?.previewMethod;
     button('back').hidden = !current?.previewMethod;
     button('back').textContent = 'العودة إلى مواقع Webby';
-    mapStart.hidden = !!current?.previewMethod || !publicAddress(readerHome?.here);
+    mapStart.hidden = !!current?.previewMethod;
+    button('map').hidden = !publicAddress(readerHome?.here);
     panel.classList.toggle('is-empty', !selected && !current?.previewMethod);
   }
 
@@ -271,8 +275,10 @@ export function initWebbySites(root, resumeFeed) {
     if (!record) return;
     const { disabled, blocked, methods, review } = record;
     const refs = record.referredBy || [];
-    origin.hidden = !refs.length;
-    origin.textContent = refs.length ? 'عبر خريطة ' : '';
+    const channels = record.channels || [];
+    origin.hidden = !refs.length && !channels.length;
+    origin.textContent = channels.length ? 'عبر البصمة في ' + channels.join(' و') : '';
+    if (refs.length) origin.append((channels.length ? ' · ' : '') + 'عبر خريطة ');
     for (const [index, url] of refs.entries()) {
       if (index) origin.append('، ');
       const label = document.createElement('bdi');
@@ -285,7 +291,9 @@ export function initWebbySites(root, resumeFeed) {
       review === 'unbound' ? 'عنوان نشر غير مثبت' :
       Object.values(methods).some(m => ['failed','stale'].includes(m.state)) ? 'يحتاج إعادة تحقق' :
       !methods.catalog && !methods.feed ? 'لا توجد صيغة قراءة مدعومة حالياً' : 'لم يُقرأ المحتوى بعد';
-    find('.wb-source-state').textContent = label + (record.checkedAt ? ' · آخر فحص ' +
+    const since = channels.length && record.firstSeen ?
+      ' · أول رصد هنا ' + new Date(record.firstSeen).toLocaleDateString('ar') : '';
+    find('.wb-source-state').textContent = label + since + (record.checkedAt ? ' · آخر فحص ' +
       new Date(record.checkedAt).toLocaleString('ar', { dateStyle: 'short', timeStyle: 'short' }) : '');
     directory.querySelector('ul').replaceChildren(...Object.entries(methods).map(([key, info]) => {
       const tag = document.createElement('li');
@@ -331,6 +339,7 @@ export function initWebbySites(root, resumeFeed) {
     directory.inert = false;
     button('refresh').disabled = false;
     button('map').disabled = false;
+    button('announcements').disabled = false;
     button('stop').hidden = true;
   }
 
@@ -346,34 +355,42 @@ export function initWebbySites(root, resumeFeed) {
     directory.inert = true;
     button('refresh').disabled = true;
     button('map').disabled = true;
+    button('announcements').disabled = true;
     status.textContent = 'جارٍ التحقّق من الموقع…';
     try {
       const options = { signal, confirmWarning };
-      if (method === 'map') {
+      if (method === 'map' || method === 'announcements') {
+        const external = method === 'announcements';
         updatePicker();
         directory.open = false;
         adding(false);
         button('stop').hidden = false;
         find('.wb-sites-tools').scrollTop = 0;
-        status.textContent = 'جارٍ قراءة خريطة الموقع…';
-        const scan = await discoverMap(address, { signal, progress(count) {
+        status.textContent = external ? 'جارٍ البحث عن بصمة Webby…' : 'جارٍ قراءة خريطة الموقع…';
+        const scanOptions = { signal, progress(count) {
           status.textContent = 'المواقع التي فُحصت · ' + count;
-        } });
+        } };
+        const scan = external ? await discoverAnnouncements(scanOptions) : await discoverMap(address, scanOptions);
         if (signal.aborted) return;
         await refreshDirectory(scan.addresses[0]);
         if (signal.aborted) return;
         const total = scan.addresses.length;
         directory.open = !directory.hidden;
         const messages = [];
+        if (external && total) messages.push(scan.newCount ? 'اكتُشف لأول مرة هنا · ' + scan.newCount : 'المواقع معروفة لديك');
+        if (scan.unavailable?.length) messages.push('تعذّر الاتصال بـ ' + scan.unavailable.join(' و'));
+        if (scan.skipped) messages.push('مصادر معطّلة أو مقيّدة · ' + scan.skipped);
         if (scan.failed) messages.push('تعذّر التحقق من ' + scan.failed);
         if (scan.unlisted) messages.push('لم تسمح بالظهور · ' + scan.unlisted);
         if (scan.limited) messages.push('بلغنا حدّ هذه الجولة');
-        if (total) {
+        if (total && records.some(r => scan.addresses.includes(r.address) && r.methods.feed && !r.methods.feed.reason)) {
           hide();
           resumeFeed(scan.addresses, messages);
           return;
         }
-        status.textContent = scan.checked ? 'لم نجد مواقع متاحة للظهور.' : 'لا توجد مواقع إضافية في هذه الخريطة.';
+        status.textContent = total ? 'أُضيفت المصادر المتاحة إلى الدليل. لا توجد خلاصة عامة قابلة للعرض.' :
+          scan.checked ? 'لم نجد مواقع متاحة للظهور.' :
+          external ? 'لم نجد إعلانات لمواقع أخرى في هذه الجولة.' : 'لا توجد مواقع إضافية في هذه الخريطة.';
         note.textContent = messages.join(' · ');
         note.hidden = !messages.length;
         return;
@@ -463,6 +480,7 @@ export function initWebbySites(root, resumeFeed) {
   button('new').onclick = () => show(true);
   button('back').onclick = () => show();
   button('map').onclick = () => load(readerHome.here, false, null, 'map');
+  button('announcements').onclick = () => load(null, false, null, 'announcements');
   button('branch').onclick = () => load(sources.value, false, null, 'map');
   button('stop').onclick = () => {
     finish();

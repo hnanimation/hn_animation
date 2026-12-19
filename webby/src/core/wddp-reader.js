@@ -6,7 +6,7 @@ import {
 } from '../web/safety/local-checks.js';
 import { deferSource } from '../web/safety/observation-store.js';
 import { allowSource } from '../web/safety/policy-engine.js';
-import { publicAddress } from './site-map.js';
+import { publicAddress, ANNOUNCEMENT } from './site-map.js';
 
 // Apply a complete, matching delta to a new map. Never mutate the previous
 // snapshot, even if a host is in the middle of replacing its public files.
@@ -68,24 +68,28 @@ async function readChanges(site, previous, manifest, signal) {
 
 // One safety decision and one descriptor read for either operation. The
 // descriptor reports declarations only, never proof that an endpoint works.
-async function withManifest(address, { signal, confirmWarning, directDescriptor = false, fromMap = false }, consume) {
+async function withManifest(address, { signal, confirmWarning, directDescriptor = false, fromMap = false, fromAnnouncement = false }, consume) {
   signal?.throwIfAborted();
   const site = siteRoot(address);
   const decision = await allowSource(site, confirmWarning);
-  if (fromMap && (decision.action !== 'show_normal' || !publicAddress(site.href))) {
+  const discovered = fromMap || fromAnnouncement;
+  if (discovered && (decision.action !== 'show_normal' || !publicAddress(site.href))) {
     throw new SourceError('review', 'يحتاج هذا العنوان إلى مراجعة قبل اكتشافه.');
   }
   try {
     const manifest = await readManifest(site, signal, directDescriptor);
     signal?.throwIfAborted();
-    // A referring publisher cannot opt another site into discovery.
-    // Recheck on every map-only preview before requesting any content.
-    if (fromMap) {
+    // A referring publisher or index cannot consent for the site. Check
+    // only the routes actually used to discover it, before requesting items.
+    if (discovered) {
       if (!manifest.site_id || publicAddress(manifest.url) !== site.href) {
         throw new SourceError('identity', 'تعذّر تأكيد عنوان النشر العام.');
       }
-      if (manifest.discovery?.listed !== true) {
-        throw new SourceError('unlisted', 'لم يسمح صاحب الموقع بظهوره في الخرائط العامة.');
+      const listed = manifest.discovery?.listed === true;
+      const announced = manifest.discovery?.fingerprint === ANNOUNCEMENT;
+      if (!(fromMap && listed) && !(fromAnnouncement && announced)) {
+        throw new SourceError('unlisted', 'لم يأذن الموقع بالظهور عبر طريقة الاكتشاف هذه.',
+          { withdrawMap: !listed, withdrawAnnouncement: !announced });
       }
       requirePublicRead(manifest, 'discovery');
     }
@@ -107,7 +111,7 @@ async function withManifest(address, { signal, confirmWarning, directDescriptor 
       }
     }
     const safety = await allowSource(site, undefined, decision);
-    if (fromMap && safety.action !== 'show_normal') throw new SourceError('review', 'يلزم فحص المصدر مجدداً.');
+    if (discovered && safety.action !== 'show_normal') throw new SourceError('review', 'يلزم فحص المصدر مجدداً.');
     signal?.throwIfAborted();
     return { address: site.href, manifest, ...content, safety };
   } catch (error) {

@@ -1132,7 +1132,8 @@ dialog.web-settings-modal[open] { display: flex; flex-direction: column; }
 .wb-sites-info .error { color: var(--danger-text); }
 .wb-sites .wb-sites-note { color: #f8cf8a; }
 .wb-map-start { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; }
-.wb-map-start p { flex: 1 1 190px; margin: 0; }
+.wb-map-start p { flex: 1 1 100%; margin: 0; }
+.wb-map-start button { flex: 1 1 auto; }
 .wb-map-start button, .wb-source-actions button[data-action="branch"] {
   color: var(--accent); border-color: currentColor;
 }

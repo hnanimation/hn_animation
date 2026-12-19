@@ -4,7 +4,9 @@ import { TEMPLATES } from '../core/templates.js';
 import { getAllMedia, getMedia, isImageMedia } from '../core/media.js';
 import { showGitLabGuide } from '../ui/dialogs.js';
 import { comparePublications } from '../exporter/zip-exporter.js';
-import { publicationMap, MAX_LINKS } from '../core/site-map.js';
+import { publicationMap, MAX_LINKS, announcementAddress, ANNOUNCEMENT, ANNOUNCEMENT_TAG } from '../core/site-map.js';
+import { matchesLastExport } from '../exporter/wddp-exporter.js';
+import { inspectWddpSite } from '../core/wddp-reader.js';
 import { publicationBase } from '../renderer/page-renderer.js';
 
 let settingsCounter = 0;
@@ -42,14 +44,17 @@ export function renderSettingsEditor(container, project, onChange) {
   );
 
   const mapEditor = makeMapEditor(project, onChange);
+  const announcement = makeAnnouncementEditor(project, onChange);
   container.appendChild(
     makeField('رابط الموقع (URL) — لربط مجلد المشروع وروابط المنشورات', 'text', meta.link || '', (val) => {
       meta.link = val;
       mapEditor.refresh();
+      announcement.refresh();
       onChange({ preview: true });
     })
   );
   container.appendChild(mapEditor.panel);
+  container.appendChild(announcement.panel);
 
   container.appendChild(
     makeMediaSelect('اللوكو', meta.logo || '', (val) => {
@@ -125,7 +130,7 @@ function makeMapEditor(project, onChange) {
   const panel = document.createElement('details');
   panel.className = 'publication-review public-map';
   panel.innerHTML = `
-    <summary>ظهور موقعي في Webby <small></small></summary>
+    <summary>ظهور موقعي في خرائط Webby <small></small></summary>
     <label class="field checkbox"><input type="checkbox"> أسمح باكتشاف موقعي من خرائط المواقع الأخرى</label>
     <p>ضع هنا روابط عامة فقط. تظهر مع عنوان موقعي بعد التصدير والرفع. تبقى اشتراكاتي ومفضّلتي خاصة.</p>
     <p role="status" aria-live="polite"></p>`;
@@ -172,6 +177,91 @@ function makeMapEditor(project, onChange) {
     onChange({ preview: false });
   }
   toggle.onchange = () => { settings.listed = toggle.checked; save(); };
+  refresh();
+  return { panel, refresh };
+}
+
+function makeAnnouncementEditor(project, onChange) {
+  const panel = document.createElement('details');
+  panel.className = 'publication-review public-map wb-announce';
+  panel.innerHTML = `
+    <summary>اكتشاف موقعي خارج الخرائط <small></small></summary>
+    <label class="field checkbox"><input type="checkbox"> أسمح باكتشاف هذا العنوان عبر بصمة عامة</label>
+    <bdi dir="ltr"></bdi>
+    <p>تظهر البصمة في تعريف الموقع بعد التصدير والرفع. تختار بنفسك أين تنشر الإعلان.
+      لإيقافه أزل الإذن وارفع النسخة الجديدة، ثم احذف الوسم أو المنشور من مصدره.</p>
+    <button type="button" hidden>تحقّق من النسخة المنشورة وجهّز الإعلان</button>
+    <p role="status"></p>
+    <div hidden>
+      <strong>اختر طريقة الإعلان</strong>
+      <p>للمستودع العام في GitHub، ضع رابط موقعك في Website وأضف هذا الوسم إلى Topics في قسم About.</p>
+      <code dir="ltr"></code>
+      <p>أو انشر النص التالي علناً على Mastodon حتى لو كان مستودعك خاصاً. يبحث القارئ في المنشورات التي تصل إلى mastodon.social.</p>
+      <textarea rows="2" dir="ltr" aria-label="نص الإعلان" readonly></textarea>
+      <button type="button">نسخ نص الإعلان</button>
+    </div>`;
+  const toggle = panel.querySelector('input');
+  const [verify, copy] = panel.querySelectorAll('button');
+  const status = panel.querySelector('[role=status]');
+  const output = panel.querySelector('div');
+  const text = panel.querySelector('textarea');
+  let request;
+  function refresh() {
+    request?.abort();
+    const site = announcementAddress(project);
+    toggle.disabled = !site;
+    toggle.checked = !!site && project.meta.announcementUrl === site;
+    panel.querySelector('small').textContent = toggle.checked ? 'مفعّل' : 'متوقف';
+    panel.querySelector('bdi').textContent = site;
+    verify.hidden = !toggle.checked;
+    verify.disabled = false;
+    output.hidden = true;
+    text.value = '';
+    status.textContent = !site ? 'اختر رابط نشر HTTPS عاماً ومستقلاً لهذه النسخة.' :
+      toggle.checked ? 'احفظ المشروع، ثم صدّر الموقع وارفعه قبل التحقّق.' : '';
+  }
+  toggle.onchange = () => {
+    project.meta.announcementUrl = toggle.checked ? announcementAddress(project) : '';
+    refresh();
+    onChange({ preview: false });
+  };
+  verify.onclick = async () => {
+    refresh();
+    if (!toggle.checked) return;
+    request = new AbortController();
+    const { signal } = request;
+    const url = announcementAddress(project);
+    verify.disabled = true;
+    status.textContent = 'جارٍ فحص تعريف الموقع المنشور…';
+    try {
+      const { manifest } = await inspectWddpSite(url, { signal, fromAnnouncement: true });
+      const matches = await matchesLastExport(project, manifest);
+      if (signal.aborted || url !== announcementAddress(project) || project.meta.announcementUrl !== url) return;
+      if (!matches) {
+        status.textContent = 'تعذّر مطابقة الموقع بآخر تصدير من هذا المتصفح. تحقّق من رفع الحزمة الصحيحة واكتمال النشر.';
+        return;
+      }
+      panel.querySelector('code').textContent = ANNOUNCEMENT;
+      text.value = '#' + ANNOUNCEMENT_TAG + '\n' + url;
+      output.hidden = false;
+      status.textContent = 'طابقت النسخة المنشورة آخر تصدير. لم يُرسل أي إعلان.';
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.code === 'unlisted' ?
+        'البصمة غير مفعّلة في النسخة المنشورة. صدّر الموقع وارفعه ثم أعد التحقّق.' :
+        'تعذّر التحقّق من الموقع. ' + (error.name === 'SourceError' ? error.message : 'راجع الرابط والاتصال.');
+    } finally {
+      if (!signal.aborted) verify.disabled = false;
+    }
+  };
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text.value);
+      status.textContent = 'نُسخ النص. يمكنك نشره من حسابك.';
+    } catch {
+      text.select();
+      status.textContent = 'انسخ النص المحدّد يدوياً.';
+    }
+  };
   refresh();
   return { panel, refresh };
 }

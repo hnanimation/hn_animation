@@ -4,17 +4,14 @@
   "owner": "artist g",
   "owner_display": "hn_animation",
   "discovery": {
-    "listed": true
+    "listed": true,
+    "fingerprint": "webby-wddp-v1"
   },
   "bundle": {
-    "websites": [
-      "webby-2f88e6.gitlab.io"
-    ],
-    "site_urls": [
-      "https://webby-2f88e6.gitlab.io/"
-    ],
+    "websites": [],
+    "site_urls": [],
     "apis": [],
     "rss": []
   },
-  "generated_at": "2026-12-19T21:55:51.031Z"
+  "generated_at": "2026-12-19T22:19:58.296Z"
 }

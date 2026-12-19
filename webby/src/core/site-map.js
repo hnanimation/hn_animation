@@ -1,6 +1,15 @@
 // Public discovery has a narrower scope than an explicitly entered URL.
 // Only publication directories belong in a map, never a login or share URL.
 export const MAX_LINKS = 12;
+// Experimental public labels, not a user identifier or proof of ownership.
+export const ANNOUNCEMENT = 'webby-wddp-v1';
+export const ANNOUNCEMENT_TAG = 'WebbyWDDP1';
+
+export function announcementAddress(project) {
+  const link = String(project.meta?.link || '').trim();
+  const url = publicAddress(/^[a-z][a-z\d+.-]*:/i.test(link) ? link : 'https://' + link);
+  return url && url !== publicAddress(project.copyOfSite) ? url : '';
+}
 
 export function publicAddress(value) {
   if (typeof value !== 'string') return '';
@@ -37,7 +46,12 @@ export function publicationMap(project, address) {
   // Legacy FQDNs identify root publications only. Never guess a parent
   // site from a link such as example.org/studio/.
   const websites = site_urls.map(url => new URL(url)).filter(url => url.pathname === '/').map(url => url.hostname);
-  return { discovery: { listed }, bundle: { websites, site_urls } };
+  const discovery = { listed };
+  // Changing the destination must never transfer consent to a different site.
+  if (site && site === project.meta?.announcementUrl && site === announcementAddress(project)) {
+    discovery.fingerprint = ANNOUNCEMENT;
+  }
+  return { discovery, bundle: { websites, site_urls } };
 }
 
 export function mapLinks(manifest, address) {

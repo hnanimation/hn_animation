@@ -1,6 +1,7 @@
 // Local, bounded evidence about public sources. Never export this directory,
 // treat it as a subscription list, or run connector code supplied by a site.
 import { getUserData, setSourceEnabled } from '../../core/user-data.js';
+import { ANNOUNCEMENT } from '../../core/site-map.js';
 import { readRequirement, siteRoot, SourceError } from '../safety/local-checks.js';
 
 const LIMIT = 128;
@@ -88,17 +89,23 @@ function update(address, started, change) {
 // cached catalog is not a new successful request for the catalog endpoint.
 export function recordSource(result, { started, directDescriptor, via }) {
   return update(result.address, started, previous => {
-    // A late feed response must not restore a forgotten or withdrawn map entry.
-    if (via === 'map' && !previous?.referredBy?.length) return;
+    // A late feed response cannot add provenance or restore a forgotten source.
+    if (!via && !previous?.via?.some(isDiscovery)) return;
     return sourceRow(result, previous, directDescriptor, via);
   });
 }
+
+export const isDiscovery = route => route === 'map' || route === 'announcement';
 
 function sourceRow(result, previous, directDescriptor, via) {
   const { address, manifest, safety, source, name } = result;
   const methods = translateCapabilities(manifest, address);
   const version = manifest.revision || manifest.generated_at;
   const now = Date.now();
+  const routes = new Set(previous?.via);
+  if (via) routes.add(via);
+  if (manifest.discovery?.fingerprint !== ANNOUNCEMENT) routes.delete('announcement');
+  if (manifest.discovery?.listed !== true) routes.delete('map');
   for (const [key, method] of Object.entries(methods)) {
     if (method.reason) continue;
     const old = previous?.methods[key];
@@ -114,30 +121,51 @@ function sourceRow(result, previous, directDescriptor, via) {
   return {
     address, name, methods, version, directDescriptor, checkedAt: now,
     firstSeen: previous?.firstSeen ?? now,
-    via: [...new Set([...(previous?.via || []), via])],
-    referredBy: previous?.referredBy || [],
+    via: [...routes],
+    channels: routes.has('announcement') ? previous?.channels || [] : [],
+    referredBy: routes.has('map') ? previous?.referredBy || [] : [],
     review: !manifest.site_id ? 'unbound' : safety.action === 'show_normal' ? null : 'warning'
   };
 }
 
-// Commit one bounded walk atomically. Only a successfully read map can
-// retract an edge. Timeout, cancellation and a missing response cannot.
-export async function recordMapScan({ found, maps, withdrawn, failed, started, signal }) {
+// Keep the map interface for existing callers. A missing search result
+// never means a withdrawal. Only a verified site can withdraw its label.
+export function recordMapScan(scan) { return recordDiscoveryScan(scan); }
+
+export async function recordDiscoveryScan({ found = new Map(), maps = new Map(), withdrawn = new Set(),
+  failed = new Set(), announcements = new Map(), unannounced = new Set(), started, signal }) {
   signal?.throwIfAborted();
+  let firstSeen = 0;
   await transaction('readwrite', store => {
     const request = store.getAll();
     request.onsuccess = () => {
       if (signal?.aborted) { store.transaction.abort(); return; }
       const rows = new Map(request.result.map(row => [row.address, row]));
       for (const address of found.keys()) if (!rows.has(address)) rows.set(address, null);
+      for (const address of announcements.keys()) if (!rows.has(address)) rows.set(address, null);
       const updated = Date.now();
       for (const [address, previous] of rows) {
         if (previous?.started > started) continue;
+        const notice = announcements.get(address);
+        if (notice) {
+          if (!previous) firstSeen++;
+          const row = sourceRow(notice.result, previous, previous?.directDescriptor ?? false, 'announcement');
+          row.channels = [...new Set([...row.channels, ...notice.channels])];
+          store.put({ ...row, started, updated });
+          continue;
+        }
+        if (unannounced.has(address) && previous?.via.includes('announcement')) {
+          previous.via = previous.via.filter(route => route !== 'announcement');
+          previous.channels = [];
+          if (!previous.via.length) { store.delete(address); continue; }
+          store.put({ ...previous, started });
+        }
         const hit = found.get(address);
         const old = previous?.referredBy || [];
         const refs = withdrawn.has(address) ? [] :
           old.filter(parent => !maps.has(parent) || maps.get(parent).has(address));
         if (hit) {
+          if (!previous) firstSeen++;
           const row = sourceRow(hit.result, previous, previous?.directDescriptor ?? false, 'map');
           row.referredBy = [...new Set([...refs, ...hit.parents])].slice(-12);
           store.put({ ...row, started, updated });
@@ -156,6 +184,7 @@ export async function recordMapScan({ found, maps, withdrawn, failed, started, s
       trim(store);
     };
   }).catch(error => { signal?.throwIfAborted(); throw error; });
+  return firstSeen;
 }
 
 // A transport failure does not delete the source or prove its withdrawal.
@@ -163,8 +192,9 @@ export async function recordMapScan({ found, maps, withdrawn, failed, started, s
 export async function recordFailure(address, started, method, error) {
   if (['disabled', 'blocked', 'storage'].includes(error.code) || error.name === 'AbortError') return;
   if (error.code === 'unlisted') {
-    return recordMapScan({ started, found: new Map(), failed: new Set(),
-      maps: new Map([[address, new Set()]]), withdrawn: new Set([address]) });
+    return recordDiscoveryScan({ started,
+      ...(error.withdrawMap && { maps: new Map([[address, new Set()]]), withdrawn: new Set([address]) }),
+      ...(error.withdrawAnnouncement && { unannounced: new Set([address]) }) });
   }
   return update(address, started, row => {
     if (!row) return;

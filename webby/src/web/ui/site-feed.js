@@ -1,7 +1,7 @@
 import { readerHome } from '../../core/site-home.js';
 import { publicAddress } from '../../core/site-map.js';
 import { readWddpFeed } from '../../core/wddp-reader.js';
-import { listSources } from '../core/source-directory.js';
+import { listSources, isDiscovery } from '../core/source-directory.js';
 import { readDiscoveredSite, siteName } from '../core/webby-sites.js';
 import { postCard, preview } from './webby-sites.js';
 
@@ -44,12 +44,12 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
     const here = publicAddress(readerHome?.here);
     const rows = await listSources(here).catch(() => []);
     if (run !== generation) return;
-    const mapped = rows.filter(r => r.address !== here && r.via?.includes('map'));
-    if (!mapped.length) {
+    const sources = rows.filter(r => r.address !== here && r.via?.some(isDiscovery));
+    if (!sources.length) {
       if (signature) { clear(); updateStatus(); }
       return;
     }
-    const sites = mapped.filter(r => !r.blocked && !r.disabled && r.methods.feed &&
+    const sites = sources.filter(r => !r.blocked && !r.disabled && r.methods.feed &&
       !r.methods.feed.reason && (!r.review || r.review === 'unavailable'));
     const priority = new Set(discovered);
     sites.sort((a, b) => Number(priority.has(b.address)) - Number(priority.has(a.address)) ||
@@ -97,7 +97,7 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
     let failed = 0;
     for (let i = 0; i < addresses.length; i += 2) {
       const batch = await Promise.allSettled(addresses.slice(i, i + 2).map(address =>
-        address === here ? readWddpFeed(address, { signal, fromMap: true }) :
+        address === here ? readWddpFeed(address, { signal, fromMap: true, fromAnnouncement: true }) :
           readDiscoveredSite(address, 'feed', { signal, automatic: true })));
       if (signal.aborted) return;
       for (const result of batch) {

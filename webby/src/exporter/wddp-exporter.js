@@ -32,6 +32,15 @@ function newRevision() {
   return hex(bytes);
 }
 
+// A content revision alone can stay unchanged when discovery settings change.
+export async function matchesLastExport(project, manifest) {
+  const recent = session.get(project);
+  const saved = await localBaseline(manifest.url).catch(() => null);
+  const latest = recent?.url === manifest.url && (!saved || recent.generated_at > saved.generated_at)
+    ? recent : saved;
+  return !!latest && latest.revision === manifest.revision && latest.generated_at === manifest.generated_at;
+}
+
 function hex(bytes) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }

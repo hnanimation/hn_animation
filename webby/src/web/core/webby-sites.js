@@ -1,7 +1,7 @@
 import { getUserData, updateUserData } from '../../core/user-data.js';
 import { inspectWddpSite, readWddpFeed, readWddpSite } from '../../core/wddp-reader.js';
 import { siteRoot, SourceError } from '../safety/local-checks.js';
-import { recordSource, recordFailure, sourceRecord } from './source-directory.js';
+import { recordSource, recordFailure, sourceRecord, isDiscovery } from './source-directory.js';
 
 // Use the publication directory as the key, including on shared static hosting.
 function publicationTarget(value) {
@@ -127,9 +127,11 @@ async function observeSite(address, method, { signal, confirmWarning, recheck, a
   const prior = await sourceRecord(url);
   const directDescriptor = target.directDescriptor ?? saved?.directDescriptor ?? prior?.directDescriptor ?? false;
   const started = Date.now();
-  if (automatic && !prior?.via?.includes('map')) throw new SourceError('removed', 'لم يعد المصدر ضمن الخريطة.');
-  const fromMap = automatic || (!!(method || recheck) && prior?.via?.length === 1 && prior.via[0] === 'map');
-  const options = { signal, confirmWarning, directDescriptor: directDescriptor === true, fromMap };
+  const routes = prior?.via || [];
+  if (automatic && !routes.some(isDiscovery)) throw new SourceError('removed', 'لم يعد الموقع ضمن المصادر المكتشفة.');
+  const discovered = automatic || (!!(method || recheck) && routes.length > 0 && routes.every(isDiscovery));
+  const options = { signal, confirmWarning, directDescriptor: directDescriptor === true,
+    fromMap: discovered && routes.includes('map'), fromAnnouncement: discovered && routes.includes('announcement') };
   let result;
   try {
     if (!method) result = await inspectWddpSite(url, options);
@@ -141,7 +143,7 @@ async function observeSite(address, method, { signal, confirmWarning, recheck, a
   }
   signal?.throwIfAborted();
   result.name = siteName(result.manifest, url);
-  await recordSource(result, { started, directDescriptor: options.directDescriptor, via: fromMap ? 'map' : 'manual' });
+  await recordSource(result, { started, directDescriptor: options.directDescriptor, via: discovered ? null : 'manual' });
   signal?.throwIfAborted();
   return result;
 }
