@@ -9,6 +9,7 @@ export function createEmptyProject(name = 'My Artist Website') {
       username: name,
       description: '',
       link: '',
+      publicMap: { listed: false, links: [] },
       logo: '',
       banner: '',
       admins: [],

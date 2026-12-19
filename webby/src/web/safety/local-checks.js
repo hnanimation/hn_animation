@@ -52,21 +52,65 @@ export function checkIdentity(data, site, manifest) {
 
 export function checkManifest(data, site) {
   checkIdentity(data, site);
-  const caps = data.capabilities;
-  if (data.wddp_version !== '0.1' || !caps?.catalog?.enabled ||
+  const { capabilities: caps, endpoints } = data;
+  const total = caps?.catalog?.total_items;
+  if (data.wddp_version !== '0.1' || !caps ||
       !['catalog','search','changes','incremental'].every(k => typeof caps[k]?.enabled === 'boolean') ||
       (data.revision != null && (typeof data.revision !== 'string' || !data.revision || data.revision.length > 128)) ||
       typeof data.generated_at !== 'string' || !Number.isFinite(Date.parse(data.generated_at)) ||
-      !Number.isSafeInteger(caps.catalog.total_items) || caps.catalog.total_items < 0 ||
-      caps.catalog.total_items > 10000 || !data.endpoints?.catalog ||
-      (caps.changes.enabled && !data.endpoints.changes)) {
+      !endpoints || typeof endpoints !== 'object' || Array.isArray(endpoints) ||
+      (caps.catalog.enabled && !endpoints.catalog) ||
+      (total != null && (!Number.isSafeInteger(total) || total < 0 || total > 10000)) ||
+      (caps.changes.enabled && !endpoints.changes)) {
     throw new SourceError('manifest', 'تعريف مصدر WDDP غير مكتمل أو غير مدعوم.');
   }
   if (data.access?.auth_required) {
-    throw new SourceError('private', 'يتطلّب هذا المصدر إذن وصول. يقرأ Webby هنا الفهارس العامة فقط.');
+    throw new SourceError('private', 'يتطلّب هذا المصدر إذن وصول. يقرأ Webby هنا المصادر العامة فقط.');
   }
-  for (const value of Object.values(data.endpoints)) {
+  for (const value of Object.values(endpoints)) {
     if (value != null) scopedUrl(site, value);
+  }
+  if (caps.search.endpoint != null) scopedUrl(site, caps.search.endpoint);
+}
+
+// Recognize restrictions conservatively. No credentials, billing or custom
+// code from a descriptor are supported by the public readers.
+function hasRequirements(value) {
+  return value && (typeof value !== 'object' || Object.keys(value).length > 0);
+}
+
+export function readRequirement(manifest, method) {
+  const cap = manifest.capabilities[method];
+  for (const rules of [manifest, manifest.access, cap, cap?.access]) {
+    if (!rules) continue;
+    if (rules.paid || rules.cost || rules.price || rules.payment_required || rules.requires_payment) return 'cost';
+    if (rules.auth_required || rules.api_key_required || rules.permission_required ||
+        rules.requires_auth || rules.requires_account || rules.requires_permission || rules.requires_api_key ||
+        hasRequirements(rules.permissions) || hasRequirements(rules.requirements)) return 'permission';
+  }
+  if (method === 'catalog' && cap.total_items == null) return 'count';
+  return null;
+}
+
+export function requirePublicRead(manifest, method) {
+  const reason = readRequirement(manifest, method);
+  if (reason === 'cost' || reason === 'permission') {
+    throw new SourceError('conditional', reason === 'cost'
+      ? 'يعلن المصدر عن تكلفة محتملة. القراءة المجانية فقط متاحة حالياً.'
+      : 'تتطلب هذه الوظيفة صلاحيات إضافية. لم تُمنح أي صلاحية.', { reason });
+  }
+}
+
+// A public WDDP descriptor can declare a feed without offering a catalog.
+export function requireCatalog(manifest) {
+  const catalog = manifest.capabilities.catalog;
+  if (!catalog.enabled) {
+    throw new SourceError('catalog_unavailable', 'لا يعلن هذا الموقع عن فهرس منشورات متاح عبر WDDP.');
+  }
+  requirePublicRead(manifest, 'catalog');
+  // Optional in a descriptor, needed to verify a complete snapshot here.
+  if (catalog.total_items == null) {
+    throw new SourceError('manifest', 'لم يحدّد المصدر عدد المنشورات اللازم للتحقّق من اكتمال الفهرس.');
   }
 }
 

@@ -248,7 +248,7 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
   const swContent = buildSiteServiceWorker(pageFiles);
   root.file('service-worker.js', swContent);
 
-  const configContent = buildWebbyConfig(project);
+  const configContent = buildWebbyConfig(project, publication.manifest);
   root.file('webby-config.json', configContent);
 
   // ===== 9) نسخ Webby إلى /webby/ =====

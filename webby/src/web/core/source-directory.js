@@ -1,0 +1,227 @@
+// Local, bounded evidence about public sources. Never export this directory,
+// treat it as a subscription list, or run connector code supplied by a site.
+import { getUserData, setSourceEnabled } from '../../core/user-data.js';
+import { readRequirement, siteRoot, SourceError } from '../safety/local-checks.js';
+
+const LIMIT = 128;
+const RECENT = 24 * 60 * 60 * 1000;
+const databaseName = 'webby_sources:' + new URL('../../../', import.meta.url).pathname;
+
+// Keep only known functions and scoped paths. An endpoint, name or flag
+// alone is never evidence of a successful read. Never store URL parameters.
+export function translateCapabilities(manifest, address) {
+  const { capabilities: caps, endpoints } = manifest;
+  const methods = {};
+  function add(key, path, reason) {
+    const condition = reason || readRequirement(manifest, key);
+    const endpoint = path ? new URL(path, address) : null;
+    methods[key] = {
+      path: endpoint?.pathname ?? null, parameterized: !!endpoint?.search,
+      state: condition ? 'conditional' : 'declared',
+      reason: condition, verifiedAt: null
+    };
+  }
+  if (caps.catalog.enabled) add('catalog', endpoints.catalog);
+  if (endpoints.feed && caps.feed?.enabled !== false) add('feed', endpoints.feed);
+  if (caps.changes.enabled) add('changes', endpoints.changes);
+  if (caps.search.enabled) {
+    const path = endpoints.search || caps.search.endpoint;
+    add('search', path, path ? null : 'endpoint');
+  }
+  if (endpoints.sitemap) add('sitemap', endpoints.sitemap);
+  if (caps.incremental.enabled) add('incremental');
+  if (caps.navigation?.enabled === true && caps.navigation.home_fragment === true) add('navigation');
+  return methods;
+}
+
+function storageError() {
+  return new SourceError('storage', 'تعذّر الوصول إلى سجل المصادر المكتشفة على هذا الجهاز.');
+}
+
+async function transaction(mode, run) {
+  let db;
+  try {
+    db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(databaseName, 1);
+      request.onupgradeneeded = () => {
+        const store = request.result.createObjectStore('sources', { keyPath: 'address' });
+        store.createIndex('updated', 'updated');
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('sources', mode);
+      tx.onabort = () => reject(tx.error);
+      const result = run(tx.objectStore('sources'));
+      tx.oncomplete = () => resolve(result?.result);
+    });
+  } catch {
+    throw storageError();
+  } finally {
+    db?.close();
+  }
+}
+
+function trim(store) {
+  const keys = store.index('updated').getAllKeys();
+  keys.onsuccess = () => {
+    for (const key of keys.result.slice(0, -LIMIT)) store.delete(key);
+  };
+}
+
+function update(address, started, change) {
+  return transaction('readwrite', store => {
+    const request = store.get(address);
+    request.onsuccess = () => {
+      const previous = request.result;
+      if (previous && previous.started > started) return;
+      const row = change(previous);
+      if (!row) return;
+      store.put({ ...row, started, updated: Date.now() });
+      if (!previous) trim(store);
+    };
+  });
+}
+
+// Call only with a result returned by the guarded WDDP reader. Reading a
+// cached catalog is not a new successful request for the catalog endpoint.
+export function recordSource(result, { started, directDescriptor, via }) {
+  return update(result.address, started, previous => sourceRow(result, previous, directDescriptor, via));
+}
+
+function sourceRow(result, previous, directDescriptor, via) {
+  const { address, manifest, safety, source, name } = result;
+  const methods = translateCapabilities(manifest, address);
+  const version = manifest.revision || manifest.generated_at;
+  const now = Date.now();
+  for (const [key, method] of Object.entries(methods)) {
+    if (method.reason) continue;
+    const old = previous?.methods[key];
+    if (key === source) {
+      method.state = 'verified';
+      method.verifiedAt = now;
+    } else if (old?.path === method.path && !old.reason && !old.parameterized && !method.parameterized &&
+        (previous.version === version || (source === 'changes' && key === 'catalog'))) {
+      method.state = old.state;
+      method.verifiedAt = old.verifiedAt;
+    }
+  }
+  return {
+    address, name, methods, version, directDescriptor, checkedAt: now,
+    firstSeen: previous?.firstSeen ?? now,
+    via: [...new Set([...(previous?.via || []), via])],
+    referredBy: previous?.referredBy || [],
+    review: !manifest.site_id ? 'unbound' : safety.action === 'show_normal' ? null : 'warning'
+  };
+}
+
+// Commit one bounded walk atomically. Only a successfully read map can
+// retract an edge. Timeout, cancellation and a missing response cannot.
+export async function recordMapScan({ found, maps, withdrawn, failed, started, signal }) {
+  signal?.throwIfAborted();
+  await transaction('readwrite', store => {
+    const request = store.getAll();
+    request.onsuccess = () => {
+      if (signal?.aborted) { store.transaction.abort(); return; }
+      const rows = new Map(request.result.map(row => [row.address, row]));
+      for (const address of found.keys()) if (!rows.has(address)) rows.set(address, null);
+      const updated = Date.now();
+      for (const [address, previous] of rows) {
+        if (previous?.started > started) continue;
+        const hit = found.get(address);
+        const old = previous?.referredBy || [];
+        const refs = withdrawn.has(address) ? [] :
+          old.filter(parent => !maps.has(parent) || maps.get(parent).has(address));
+        if (hit) {
+          const row = sourceRow(hit.result, previous, previous?.directDescriptor ?? false, 'map');
+          row.referredBy = [...new Set([...refs, ...hit.parents])].slice(-12);
+          store.put({ ...row, started, updated });
+        } else if (previous && old.length) {
+          const mapOnly = previous.via.every(v => v === 'map');
+          if (!refs.length && mapOnly) {
+            store.delete(address);
+          } else if (refs.length !== old.length || (mapOnly && failed.has(address))) {
+            previous.referredBy = refs;
+            if (!refs.length) previous.via = previous.via.filter(v => v !== 'map');
+            if (mapOnly && failed.has(address)) previous.review = 'unavailable';
+            store.put({ ...previous, started });
+          }
+        }
+      }
+      trim(store);
+    };
+  }).catch(error => { signal?.throwIfAborted(); throw error; });
+}
+
+// A transport failure does not delete the source or prove its withdrawal.
+// Failure of one reader must not invalidate a different working method.
+export async function recordFailure(address, started, method, error) {
+  if (['disabled', 'blocked', 'storage'].includes(error.code) || error.name === 'AbortError') return;
+  if (error.code === 'unlisted') {
+    return recordMapScan({ started, found: new Map(), failed: new Set(),
+      maps: new Map([[address, new Set()]]), withdrawn: new Set([address]) });
+  }
+  return update(address, started, row => {
+    if (!row) return;
+    if (error.readConditions && error.status !== 429) {
+      for (const [key, info] of Object.entries(row.methods)) {
+        const reason = error.readConditions[key];
+        if (key !== method && !reason) continue;
+        info.state = reason ? 'conditional' : 'failed';
+        info.reason = reason || null;
+        info.verifiedAt = null;
+      }
+    } else {
+      row.review = 'unavailable';
+    }
+    return row;
+  });
+}
+
+function describe(row, user) {
+  if (!row) return null;
+  const { address, methods } = row;
+  const blocked = Array.isArray(user.blocked_sources) && (user.blocked_sources.includes(address) ||
+    user.blocked_sources.includes(new URL(address).hostname));
+  const disabled = user.source_filters?.[address] === false;
+  const cutoff = Date.now() - RECENT;
+  for (const method of Object.values(methods)) {
+    if (method.state === 'verified' && method.verifiedAt < cutoff) method.state = 'stale';
+  }
+  const usable = !disabled && !blocked && !row.review &&
+    ['catalog', 'feed'].some(key => methods[key]?.state === 'verified');
+  return { ...row, disabled, blocked, usable };
+}
+
+export async function listSources() {
+  const rows = await transaction('readonly', store => store.index('updated').getAll());
+  const user = getUserData();
+  const known = new Set(rows.map(r => r.address));
+  rows.reverse();
+  // After cache eviction, keep an explicit way to undo a local disable.
+  for (const [address, enabled] of Object.entries(user.source_filters || {})) {
+    if (enabled !== false || known.has(address) || !/^https?:\/\//.test(address)) continue;
+    try { if (siteRoot(address).href !== address) continue; } catch { continue; }
+    rows.push({ address, name: '', methods: {} });
+  }
+  return rows.map(row => describe(row, user));
+}
+
+export async function sourceRecord(address) {
+  const url = siteRoot(address).href;
+  const row = await transaction('readonly', store => store.get(url));
+  return describe(row, getUserData());
+}
+
+// A user choice outlives any expiry or pruning of observations.
+export function enableSource(address, enabled) {
+  const url = siteRoot(address).href;
+  setSourceEnabled(url, enabled);
+  if ((getUserData().source_filters?.[url] !== false) !== enabled) throw storageError();
+}
+
+export function forgetSource(address) {
+  const url = siteRoot(address).href;
+  return transaction('readwrite', store => store.delete(url));
+}

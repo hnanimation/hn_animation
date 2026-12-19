@@ -55,6 +55,11 @@ function migrateMeta(meta) {
   ensureString(meta, 'direction', 'rtl');
 
   ensureArray(meta, 'admins');
+  const map = meta.publicMap;
+  meta.publicMap = {
+    listed: map?.listed === true,
+    links: Array.isArray(map?.links) ? map.links.filter(link => typeof link === 'string') : []
+  };
 
   // المديرون: تأكد من حقولهم
   meta.admins.forEach((admin) => {

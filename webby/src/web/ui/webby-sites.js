@@ -1,9 +1,27 @@
-import { savedSites, syncSite, removeSite } from '../core/webby-sites.js';
+import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite } from '../core/webby-sites.js';
+import { listSources, enableSource, forgetSource } from '../core/source-directory.js';
+import { getUserData } from '../../core/user-data.js';
 import { scopedUrl } from '../safety/local-checks.js';
 import { readerHome } from '../../core/site-home.js';
+import { publicAddress } from '../../core/site-map.js';
+import { discoverMap } from '../core/site-discovery.js';
 
 const PAGE_SIZE = 24;
 const labels = { image: 'صورة', video: 'فيديو', audio: 'صوت' };
+const functions = {
+  catalog: 'فهرس المنشورات', feed: 'الخلاصة', changes: 'التحديثات',
+  search: 'البحث في الموقع', sitemap: 'خريطة الصفحات', incremental: 'استكمال القراءة',
+  navigation: 'الرجوع إلى الأساسي'
+};
+const capabilityStates = {
+  declared: 'معلَن', verified: 'تم التحقق', failed: 'تعذّر التحقق', stale: 'يحتاج إعادة فحص',
+  cost: 'تكلفة محتملة', permission: 'يتطلب إذناً', endpoint: 'العنوان غير محدد', count: 'العدد غير محدد'
+};
+
+function siteOption(name, url) {
+  const title = name.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
+  return new Option((title ? '\u2068' + title + '\u2069 · ' : '') + '\u2066' + url + '\u2069', url);
+}
 
 function webbyLink(anchor, url) {
   anchor.href = url;
@@ -99,6 +117,10 @@ export function initWebbySites(root, resumeFeed) {
   panel.setAttribute('aria-label', 'مواقع Webby');
   panel.innerHTML = `
     <div class="wb-sites-tools">
+      <div class="wb-map-start" hidden>
+        <button type="button" data-action="map">اكتشف مواقع من هنا</button>
+        <p>يتصل بالمواقع المقترحة لقراءة تعريفاتها العامة فقط، دون اشتراك.</p>
+      </div>
       <div class="wb-sites-row" hidden>
         <select aria-label="المواقع المضافة"></select>
         <button type="button" data-action="refresh">تحديث</button>
@@ -106,17 +128,35 @@ export function initWebbySites(root, resumeFeed) {
         <button type="button" data-action="new" aria-expanded="false" aria-controls="wb-sites-form">+ إضافة موقع</button>
       </div>
       <form id="wb-sites-form">
-        <label for="wb-sites-url">إضافة موقع Webby</label>
+        <label for="wb-sites-url">رابط موقع Webby</label>
         <div class="wb-sites-entry">
           <input id="wb-sites-url" type="text" inputmode="url" dir="ltr" placeholder="https://example.org/site/"
                  autocapitalize="none" spellcheck="false" autocomplete="off" required>
-          <button type="submit">إضافة</button>
+          <button type="submit" data-action="inspect">فحص</button>
+          <button type="button" data-action="subscribe">اشتراك</button>
           <button type="button" data-action="cancel">إلغاء</button>
         </div>
-        <p>أدخل رابط الموقع أو أحد منشوراته أو ملف <bdi dir="ltr">wddp.json</bdi>. يُحفظ الموقع في اشتراكاتك على هذا الجهاز.</p>
+        <p>يفحص الرابط ويحفظه محلياً دون اشتراك.</p>
       </form>
+      <button type="button" data-action="back" hidden>العودة إلى مواقع Webby</button>
+      <button type="button" data-action="stop" hidden>إيقاف الاكتشاف</button>
       <div class="wb-sites-info"><a dir="ltr" hidden></a><span role="status" aria-live="polite"></span></div>
       <p class="wb-sites-note" hidden></p>
+      <details class="wb-directory" hidden>
+        <summary>المصادر المكتشفة <span></span></summary>
+        <select aria-label="اختيار مصدر مكتشف"></select>
+        <p class="wb-map-origin" hidden></p>
+        <p class="wb-source-state"></p>
+        <ul aria-label="قدرات المصدر"></ul>
+        <div class="wb-source-actions">
+          <button type="button" data-action="catalog">عرض الفهرس</button>
+          <button type="button" data-action="feed">عرض الخلاصة</button>
+          <button type="button" data-action="branch">اكتشف مواقع مرتبطة</button>
+          <button type="button" data-action="recheck">فحص مجدداً</button>
+          <button type="button" data-action="enable"></button>
+          <button type="button" data-action="forget">نسيان المصدر</button>
+        </div>
+      </details>
     </div>
     <div class="web-grid wb-site-posts" aria-label="منشورات الموقع"></div>
     <div class="wb-sites-pages" hidden>
@@ -132,14 +172,18 @@ export function initWebbySites(root, resumeFeed) {
   const form = find('form'), input = find('input');
   const status = find('[role=status]'), note = find('.wb-sites-note'), link = find('a');
   const grid = find('.wb-site-posts'), pages = find('.wb-sites-pages');
+  const directory = find('.wb-directory'), sources = directory.querySelector('select');
+  const mapStart = find('.wb-map-start'), origin = find('.wb-map-origin');
+  let records = [], listing = 0;
   let selected = '', current = null, loading = null, previews = null, page = 0;
 
   // Back may rebuild the reader instead of restoring the document from memory.
   // Keep the source in this history entry only, never in a shared link.
   let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
     ? history.state?.webbySites : null;
-  if (returning && savedSites().some(site => site.url === returning.address)) {
-    selected = returning.address;
+  if (returning && (['catalog','feed'].includes(returning.method) ||
+      savedSites().some(site => site.url === returning.address))) {
+    if (!returning.method) selected = returning.address;
     panel.hidden = false;
   } else returning = null;
 
@@ -148,7 +192,7 @@ export function initWebbySites(root, resumeFeed) {
         event.shiftKey || event.altKey || !current || !event.target.closest('a[href]')) return;
     const url = new URL(location.href);
     url.searchParams.set('view', 'web');
-    const webbySites = { address: selected, page, top: grid.scrollTop };
+    const webbySites = { address: current.address, method: current.previewMethod, page, top: grid.scrollTop };
     history.replaceState({ ...history.state, webbySites }, '', url);
     const navigation = current.manifest.capabilities.navigation;
     if (navigation?.enabled === true && navigation.home_fragment === true) {
@@ -199,52 +243,160 @@ export function initWebbySites(root, resumeFeed) {
     for (const img of grid.querySelectorAll('img[data-url]')) observer.observe(img.parentElement);
   }
 
-  function adding(open) {
+  function adding(open, focus = true) {
     form.hidden = !open;
     button('new').setAttribute('aria-expanded', String(open));
     button('cancel').hidden = !selected;
-    if (open) input.focus();
-    else input.value = '';
+    if (open && focus) input.focus();
+    if (!open) input.value = '';
   }
 
   function updatePicker() {
     const sites = savedSites();
     if (!sites.some(s => s.url === selected)) selected = sites[0]?.url || '';
-    picker.replaceChildren(...sites.map(({ name, url }) => {
-      // Keep user-provided names and LTR addresses separate in RTL native menus.
-      const title = name.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
-      return new Option((title ? '\u2068' + title + '\u2069 · ' : '') + '\u2066' + url + '\u2069', url);
-
-    }));
+    picker.replaceChildren(...sites.map(({ name, url }) => siteOption(name, url)));
     picker.value = selected;
-    row.hidden = !selected;
-    panel.classList.toggle('is-empty', !selected);
+    row.hidden = !selected || !!current?.previewMethod;
+    button('back').hidden = !current?.previewMethod;
+    button('back').textContent = 'العودة إلى مواقع Webby';
+    mapStart.hidden = !!current?.previewMethod || !publicAddress(readerHome?.here);
+    panel.classList.toggle('is-empty', !selected && !current?.previewMethod);
+  }
+
+  function describeSource() {
+    const record = records[sources.selectedIndex];
+    if (!record) return;
+    const { disabled, blocked, methods, review } = record;
+    const refs = record.referredBy || [];
+    origin.hidden = !refs.length;
+    origin.textContent = refs.length ? 'عبر خريطة ' : '';
+    for (const [index, url] of refs.entries()) {
+      if (index) origin.append('، ');
+      const label = document.createElement('bdi');
+      label.dir = 'ltr';
+      label.textContent = url.replace(/^https:\/\//, '');
+      origin.append(label);
+    }
+    const label = blocked ? 'محظور' : disabled ? 'معطّل' : record.usable ? 'متاح' :
+      review === 'unavailable' ? 'تعذّر الاتصال أو التحقق' : review === 'warning' ? 'يتطلب مراجعة' :
+      review === 'unbound' ? 'عنوان نشر غير مثبت' :
+      Object.values(methods).some(m => ['failed','stale'].includes(m.state)) ? 'يحتاج إعادة تحقق' :
+      !methods.catalog && !methods.feed ? 'لا توجد صيغة قراءة مدعومة حالياً' : 'لم يُقرأ المحتوى بعد';
+    find('.wb-source-state').textContent = label + (record.checkedAt ? ' · آخر فحص ' +
+      new Date(record.checkedAt).toLocaleString('ar', { dateStyle: 'short', timeStyle: 'short' }) : '');
+    directory.querySelector('ul').replaceChildren(...Object.entries(methods).map(([key, info]) => {
+      const tag = document.createElement('li');
+      tag.dataset.state = info.state;
+      tag.textContent = functions[key] + ' · ' + capabilityStates[info.reason || info.state];
+      if (info.verifiedAt) tag.title = new Date(info.verifiedAt).toLocaleString('ar');
+      return tag;
+    }));
+    for (const key of ['catalog', 'feed']) {
+      button(key).hidden = !methods[key];
+      button(key).disabled = disabled || blocked || !!methods[key]?.reason;
+    }
+    button('recheck').disabled = disabled || blocked;
+    button('branch').disabled = disabled || blocked || !publicAddress(record.address);
+    button('enable').textContent = disabled ? 'إعادة التفعيل' : 'تعطيل';
+    button('enable').disabled = blocked;
+    button('forget').hidden = disabled;
+  }
+
+  async function refreshDirectory(address) {
+    const sequence = ++listing;
+    try {
+      const rows = await listSources();
+      if (sequence !== listing) return;
+      const preferred = address || sources.value;
+      records = rows;
+      directory.hidden = !rows.length;
+      find('.wb-directory summary span').textContent = '(' + rows.length + ')';
+      sources.replaceChildren(...rows.map(r => siteOption(r.name, r.address)));
+      if (rows.some(r => r.address === preferred)) sources.value = preferred;
+      describeSource();
+    } catch {
+      if (sequence === listing) directory.hidden = true;
+    }
   }
 
   function finish() {
     loading?.abort();
     loading = null;
     panel.removeAttribute('aria-busy');
-    form.querySelector('[type=submit]').disabled = false;
+    button('subscribe').disabled = false;
+    button('inspect').disabled = false;
+    directory.inert = false;
     button('refresh').disabled = false;
+    button('map').disabled = false;
+    button('stop').hidden = true;
   }
 
-  async function load(address, isNew = false, position = null) {
+  async function load(address, isNew = false, position = null, method = null) {
     finish();
     clearPosts();
     const controller = new AbortController();
     loading = controller;
     const { signal } = controller;
     panel.setAttribute('aria-busy', 'true');
-    form.querySelector('[type=submit]').disabled = true;
+    button('subscribe').disabled = true;
+    button('inspect').disabled = true;
+    directory.inert = true;
     button('refresh').disabled = true;
+    button('map').disabled = true;
     status.textContent = 'جارٍ التحقّق من الموقع…';
     try {
-      const data = await syncSite(address, { signal, confirmWarning, adding: isNew });
+      const options = { signal, confirmWarning };
+      if (method === 'map') {
+        updatePicker();
+        directory.open = false;
+        form.hidden = true;
+        button('stop').hidden = false;
+        find('.wb-sites-tools').scrollTop = 0;
+        status.textContent = 'جارٍ قراءة خريطة الموقع…';
+        const scan = await discoverMap(address, { signal, progress(count) {
+          status.textContent = 'المواقع التي فُحصت · ' + count;
+        } });
+        if (signal.aborted) return;
+        await refreshDirectory(scan.addresses[0]);
+        if (signal.aborted) return;
+        const total = scan.addresses.length;
+        directory.open = total > 0;
+        if (!selected) {
+          button('back').hidden = false;
+          button('back').textContent = 'إدخال رابط يدوياً';
+        }
+        status.textContent = total ? 'مواقع اكتُشفت عبر الخريطة · ' + total :
+          scan.checked ? 'لم نجد مواقع متاحة للظهور.' : 'لا توجد روابط عامة في خريطة هذا الموقع.';
+        const messages = [];
+        if (scan.failed) messages.push('تعذّر التحقق من ' + scan.failed);
+        if (scan.unlisted) messages.push('لم تسمح بالظهور · ' + scan.unlisted);
+        if (scan.limited) messages.push('بلغنا حدّ هذه الجولة');
+        note.textContent = messages.join(' · ');
+        note.hidden = !messages.length;
+        return;
+      }
+      if (method === 'inspect' || method === 'recheck') {
+        options.recheck = method === 'recheck';
+        const info = await discoverSite(address, options);
+        await refreshDirectory(info.address);
+        if (signal.aborted) return;
+        updatePicker();
+        if (!selected) form.hidden = false;
+        directory.open = true;
+        status.textContent = 'تم فحص تعريف الموقع دون اشتراك.';
+        note.textContent = warningText(info.safety);
+        note.hidden = !note.textContent;
+        return;
+      }
+      const data = method ? await readDiscoveredSite(address, method, options) :
+        await syncSite(address, { ...options, adding: isNew });
       if (signal.aborted) return;
       const url = data.address;
-      selected = url;
+      if (method) data.previewMethod = method;
+      else selected = url;
       current = data;
+      directory.open = false;
+      refreshDirectory(url);
       updatePicker();
       adding(false);
       webbyLink(link, url);
@@ -253,10 +405,12 @@ export function initWebbySites(root, resumeFeed) {
       const reasons = warningText(data.safety);
       const messages = [];
       if (reasons) messages.push('تنبيه — ' + reasons);
-      if (!data.cached) messages.push('لم تتوفر مساحة لحفظ الفهرس محلياً.');
+      if (data.cached === false) messages.push('لم تتوفر مساحة لحفظ الفهرس محلياً.');
+      if (data.directoryUnavailable) messages.push('تعذّر حفظ بيانات المصدر محلياً.');
       note.textContent = messages.join(' · ');
       note.hidden = !messages.length;
-      const state = { catalog: 'تم التحديث', changes: 'تم تطبيق التغييرات', unchanged: 'لا تغييرات' };
+      const state = { catalog: method ? 'من الفهرس' : 'تم التحديث', feed: 'من الخلاصة',
+        changes: 'تم تطبيق التغييرات', unchanged: 'لا تغييرات' };
       status.textContent = data.items.length
         ? postCount(data.items.length) + ' · ' + state[data.source]
         : 'لا توجد منشورات عامة حالياً.';
@@ -266,6 +420,7 @@ export function initWebbySites(root, resumeFeed) {
       if (signal.aborted) return;
       clearPosts();
       updatePicker();
+      refreshDirectory();
       status.classList.add('error');
       status.textContent = problem(error);
       if (isNew || !selected) adding(true);
@@ -281,8 +436,10 @@ export function initWebbySites(root, resumeFeed) {
     panel.hidden = false;
     toggle.setAttribute('aria-pressed', 'true');
     updatePicker();
-    adding(startAdding || !selected);
-    if (selected && !startAdding) load(selected, false, returning);
+    refreshDirectory();
+    adding(startAdding || !selected, startAdding || mapStart.hidden);
+    if (returning?.method && !startAdding) load(returning.address, false, returning, returning.method);
+    else if (selected && !startAdding) load(selected, false, returning);
     returning = null;
   }
 
@@ -300,6 +457,45 @@ export function initWebbySites(root, resumeFeed) {
     else { hide(); resumeFeed(); }
   };
   button('new').onclick = () => show(true);
+  button('back').onclick = () => show();
+  button('map').onclick = () => load(readerHome.here, false, null, 'map');
+  button('branch').onclick = () => load(sources.value, false, null, 'map');
+  button('stop').onclick = () => {
+    finish();
+    updatePicker();
+    if (!selected) form.hidden = false;
+    status.textContent = 'توقّف الاكتشاف.';
+  };
+  button('subscribe').onclick = () => {
+    if (!loading && input.reportValidity()) load(input.value, true);
+  };
+  sources.onchange = describeSource;
+  directory.ontoggle = () => { if (directory.open) refreshDirectory(); };
+  for (const method of ['catalog', 'feed', 'recheck']) {
+    button(method).onclick = () => load(sources.value, false, null, method);
+  }
+  async function changeSource(forget) {
+    const record = records[sources.selectedIndex];
+    if (!record) return;
+    if (forget && !window.confirm('نسيان بيانات الفحص فقط؟ تبقى الاشتراكات والمفضلة محفوظة.')) return;
+    try {
+      if (forget) await forgetSource(record.address);
+      else enableSource(record.address, record.disabled);
+      if (current?.address === record.address) {
+        clearPosts();
+        updatePicker();
+        adding(!selected);
+      }
+      await refreshDirectory();
+      status.classList.remove('error');
+      status.textContent = forget ? 'تم نسيان المصدر.' : record.disabled ? 'تم تفعيل المصدر.' : 'تم تعطيل المصدر.';
+    } catch (error) {
+      status.classList.add('error');
+      status.textContent = problem(error);
+    }
+  }
+  button('enable').onclick = () => changeSource(false);
+  button('forget').onclick = () => changeSource(true);
   button('cancel').onclick = () => show();
   button('refresh').onclick = () => { adding(false); load(selected, false, { page, top: grid.scrollTop }); };
   picker.onchange = () => { selected = picker.value; adding(false); load(selected); };
@@ -309,7 +505,7 @@ export function initWebbySites(root, resumeFeed) {
   form.onsubmit = event => {
     event.preventDefault();
     if (loading) return;
-    load(input.value, true);
+    load(input.value, false, null, 'inspect');
   };
 
   button('remove').onclick = async () => {
@@ -340,6 +536,18 @@ export function initWebbySites(root, resumeFeed) {
     if (panel.hidden || !root.classList.contains('active')) return;
     if (event.key && event.key !== 'webby_user_data_v1') return;
     const previous = selected;
+    refreshDirectory();
+    if (current) {
+      const { source_filters, blocked_sources } = getUserData();
+      const { address } = current;
+      if (source_filters?.[address] === false || (Array.isArray(blocked_sources) &&
+          (blocked_sources.includes(address) || blocked_sources.includes(new URL(address).hostname)))) {
+        clearPosts();
+        updatePicker();
+        if (!selected) form.hidden = false;
+        status.textContent = 'أُوقف عرض هذا المصدر.';
+      }
+    }
     const sites = savedSites();
     if (sites.length === picker.options.length &&
         sites.every((s, i) => picker.options[i].value === s.url && picker.options[i].text.includes(s.name))) return;

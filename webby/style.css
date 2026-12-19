@@ -1901,6 +1901,12 @@ body.preview-fullscreen-open {
   overflow-wrap: anywhere;
 }
 .publication-review summary { font-weight: 650; cursor: pointer; }
+.public-map summary small { color: var(--accent); margin-inline-start: 6px; }
+.public-map label.field.checkbox { display: flex; font-weight: 600; line-height: 1.5; }
+.public-map .checkbox input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.public-map label[hidden] { display: none; }
+.public-map textarea { width: 100%; min-height: 106px; text-align: left; resize: vertical; }
+.public-map textarea[aria-invalid="true"] { border-color: var(--danger-text, #ff8888); }
 .publication-review p { margin: 10px 0; font-size: 13px; line-height: 1.7; }
 .publication-review p:empty { display: none; }
 .publication-review label { display: block; margin: 12px 0; }

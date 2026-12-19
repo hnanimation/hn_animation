@@ -1,5 +1,6 @@
 import { SourceError, siteRoot } from './local-checks.js';
 import { activeSignals } from './observation-store.js';
+import { getUserData } from '../../core/user-data.js';
 
 const reasons = {
   malware: 'مؤشر على برمجيات ضارة',
@@ -38,6 +39,13 @@ export async function inspectSource(address) {
 // Re-check locally after I/O in case a decision changed in another tab.
 export async function allowSource(site, confirmWarning, acknowledged) {
   const safety = await inspectSource(site);
+  const { blocked_sources: blocked, source_filters: filters } = getUserData();
+  if (Array.isArray(blocked) && (blocked.includes(safety.address) || blocked.includes(new URL(safety.address).hostname))) {
+    throw new SourceError('blocked', 'هذا الموقع ضمن قائمة المصادر المحظورة.');
+  }
+  if (filters?.[safety.address] === false) {
+    throw new SourceError('disabled', 'عطّلت هذا المصدر. يمكنك تفعيله من سجل المصادر المكتشفة.');
+  }
   if (safety.action.startsWith('isolate_')) {
     throw new SourceError('isolated', 'المصدر معزول محلياً بسبب مؤشرات على برمجيات ضارة.', { safety });
   }

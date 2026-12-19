@@ -4,6 +4,8 @@ import { TEMPLATES } from '../core/templates.js';
 import { getAllMedia, getMedia, isImageMedia } from '../core/media.js';
 import { showGitLabGuide } from '../ui/dialogs.js';
 import { comparePublications } from '../exporter/zip-exporter.js';
+import { publicationMap, MAX_LINKS } from '../core/site-map.js';
+import { publicationBase } from '../renderer/page-renderer.js';
 
 let settingsCounter = 0;
 function nextSettingsId() {
@@ -39,12 +41,15 @@ export function renderSettingsEditor(container, project, onChange) {
     })
   );
 
+  const mapEditor = makeMapEditor(project, onChange);
   container.appendChild(
     makeField('رابط الموقع (URL) — لربط مجلد المشروع وروابط المنشورات', 'text', meta.link || '', (val) => {
       meta.link = val;
+      mapEditor.refresh();
       onChange({ preview: true });
     })
   );
+  container.appendChild(mapEditor.panel);
 
   container.appendChild(
     makeMediaSelect('اللوكو', meta.logo || '', (val) => {
@@ -113,6 +118,62 @@ export function renderSettingsEditor(container, project, onChange) {
   container.appendChild(makeAdminsSection(meta, onChange));
 
   container.appendChild(makeSyncSection(onChange));
+}
+
+function makeMapEditor(project, onChange) {
+  const settings = project.meta.publicMap || { listed: false, links: [] };
+  const panel = document.createElement('details');
+  panel.className = 'publication-review public-map';
+  panel.innerHTML = `
+    <summary>ظهور موقعي في Webby <small></small></summary>
+    <label class="field checkbox"><input type="checkbox"> أسمح باكتشاف موقعي من خرائط المواقع الأخرى</label>
+    <p>ضع هنا روابط عامة فقط. تظهر مع عنوان موقعي بعد التصدير والرفع. تبقى اشتراكاتي ومفضّلتي خاصة.</p>
+    <p role="status" aria-live="polite"></p>`;
+  const toggle = panel.querySelector('input');
+  toggle.checked = settings.listed === true;
+  const field = makeTextarea('مواقع أقترحها للزوار · رابط واحد في كل سطر (حتى ' + MAX_LINKS + ')',
+    settings.links.join('\n'), value => {
+      settings.links = value.split('\n');
+      save();
+    });
+  const area = field.querySelector('textarea');
+  area.dir = 'ltr';
+  area.spellcheck = false;
+  area.placeholder = 'https://example.org/studio/';
+  const status = panel.querySelector('[role="status"]');
+  panel.insertBefore(field, status);
+  function refresh() {
+    field.hidden = !toggle.checked;
+    area.disabled = !toggle.checked;
+    area.removeAttribute('aria-invalid');
+    const summary = panel.querySelector('small');
+    summary.textContent = 'متوقف';
+    status.textContent = 'عند إيقاف الظهور تبقى الروابط في المشروع فقط. أعد رفع التصدير لتحديث الموقع المنشور.';
+    if (!toggle.checked) return;
+    try {
+      const map = publicationMap(project, publicationBase(project.meta));
+      if (!map.discovery.listed) {
+        status.textContent = 'لن يُعلَن هذا الموقع حتى تضبط رابط نشر HTTPS عاماً ومستقلاً لهذه النسخة.';
+        return;
+      }
+      const count = map.bundle.site_urls.length;
+      summary.textContent = 'مفعّل';
+      status.textContent = count ? 'عدد الروابط العامة بعد استبعاد التكرار وموقعك نفسه · ' + count :
+        'يمكن اكتشاف موقعك عند وجود رابط إليه في خريطة أخرى. إضافة روابط هنا اختيارية.';
+    } catch (error) {
+      summary.textContent = 'راجع الروابط';
+      area.setAttribute('aria-invalid', 'true');
+      status.textContent = error.message;
+    }
+  }
+  function save() {
+    project.meta.publicMap = settings;
+    refresh();
+    onChange({ preview: false });
+  }
+  toggle.onchange = () => { settings.listed = toggle.checked; save(); };
+  refresh();
+  return { panel, refresh };
 }
 
 function makePublicationReview() {

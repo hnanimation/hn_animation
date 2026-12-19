@@ -4,9 +4,17 @@
   "owner": "artist g",
   "owner_display": "hn_animation",
   "bundle": {
-    "websites": [],
+    "websites": [
+      "webby-2f88e6.gitlab.io"
+    ],
     "apis": [],
-    "rss": []
+    "rss": [],
+    "site_urls": [
+      "https://webby-2f88e6.gitlab.io/"
+    ]
   },
-  "generated_at": "2026-12-16T20:41:45.275Z"
+  "generated_at": "2026-12-19T21:21:31.938Z",
+  "discovery": {
+    "listed": true
+  }
 }

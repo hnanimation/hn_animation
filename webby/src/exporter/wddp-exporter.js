@@ -1,5 +1,7 @@
 // WDDP v0.1. Only the already filtered public feed may supply catalog entries.
 // site_id identifies the host. url disambiguates deployments under that host.
+import { publicationMap } from '../core/site-map.js';
+
 const VERSION = '0.1';
 const session = new WeakMap();
 
@@ -65,6 +67,7 @@ function catalogItem(post, language) {
 export async function preparePublication(project, feed) {
   const { site } = feed;
   const url = site.url;
+  const map = publicationMap(project, url);
   const identity = { site_id: url ? new URL(url).hostname : '', url: url || './' };
   // An unbound project or an experimental copy must not advance the original.
   let persistent = !!(url && project.copyOfSite !== url && globalThis.crypto?.subtle);
@@ -146,7 +149,8 @@ export async function preparePublication(project, feed) {
     },
     // The exporter cannot assert the host's CORS policy or license the author's work.
     access: { cors: null, auth_required: false, rate_limit: null, license: null },
-    bundle: { websites: [], feeds: [] }
+    discovery: map.discovery,
+    bundle: { ...map.bundle, feeds: [] }
   };
 
   return {

@@ -1,6 +1,7 @@
 import { getUserData, updateUserData } from '../../core/user-data.js';
-import { readWddpSite } from '../../core/wddp-reader.js';
+import { inspectWddpSite, readWddpFeed, readWddpSite } from '../../core/wddp-reader.js';
 import { siteRoot, SourceError } from '../safety/local-checks.js';
+import { recordSource, recordFailure, sourceRecord } from './source-directory.js';
 
 // Use the publication directory as the key, including on shared static hosting.
 function publicationTarget(value) {
@@ -96,37 +97,80 @@ export async function removeSite(url) {
   }
 }
 
-function siteName(manifest, url) {
+export function siteName(manifest, url) {
   const names = manifest.name;
   const label = typeof names === 'string' ? names :
     names?.[manifest.language] || names?.ar || names?.en;
   return typeof label === 'string' && label.trim() ? label.trim().slice(0, 100) : new URL(url).hostname;
 }
 
-function checkBlocked(url) {
-  const { blocked_sources: blocked } = getUserData();
-  if (Array.isArray(blocked) && (blocked.includes(url) || blocked.includes(new URL(url).hostname))) {
-    throw new SourceError('blocked', 'هذا الموقع ضمن قائمة المصادر المحظورة.');
+function siteRequest(address) {
+  const target = publicationTarget(address);
+  const saved = subscriptions().find(s => entryAddress(s) === target.url);
+  const directDescriptor = target.directDescriptor ?? (saved?.directDescriptor === true);
+  return { target, saved, directDescriptor };
+}
+
+// Respect an explicit descriptor link or a saved host preference without
+// reading the catalog cache or changing the user's subscriptions.
+export async function inspectSite(address, { signal, confirmWarning } = {}) {
+  const { target, directDescriptor } = siteRequest(address);
+  const result = await inspectWddpSite(target.url, { signal, confirmWarning, directDescriptor });
+  return { ...result, name: siteName(result.manifest, target.url) };
+}
+
+// Explicit discovery is distinct from the read-only home check. The
+// directory stores metadata, never the items or an implicit subscription.
+async function observeSite(address, method, { signal, confirmWarning, recheck }) {
+  const { target, saved } = siteRequest(address);
+  const url = target.url;
+  const prior = await sourceRecord(url);
+  const directDescriptor = target.directDescriptor ?? saved?.directDescriptor ?? prior?.directDescriptor ?? false;
+  const started = Date.now();
+  const fromMap = !!(method || recheck) && prior?.via?.length === 1 && prior.via[0] === 'map';
+  const options = { signal, confirmWarning, directDescriptor: directDescriptor === true, fromMap };
+  let result;
+  try {
+    if (!method) result = await inspectWddpSite(url, options);
+    else if (method === 'feed') result = await readWddpFeed(url, options);
+    else result = await readWddpSite(url, null, options);
+  } catch (error) {
+    if (!signal?.aborted) await recordFailure(url, started, method, error).catch(() => {});
+    throw error;
   }
+  signal?.throwIfAborted();
+  result.name = siteName(result.manifest, url);
+  await recordSource(result, { started, directDescriptor: options.directDescriptor, via: fromMap ? 'map' : 'manual' });
+  signal?.throwIfAborted();
+  return result;
+}
+
+export function discoverSite(address, options = {}) {
+  return observeSite(address, null, options);
+}
+
+export async function readDiscoveredSite(address, method, options = {}) {
+  if (method !== 'catalog' && method !== 'feed') {
+    throw new SourceError('method', 'لا توجد وسيلة قراءة مدعومة لهذه الوظيفة حالياً.');
+  }
+  return observeSite(address, method, options);
 }
 
 export async function syncSite(address, { signal, confirmWarning, adding }) {
-  const target = publicationTarget(address);
+  const { target, saved, directDescriptor } = siteRequest(address);
   const url = target.url;
-  const saved = subscriptions().find(s => entryAddress(s) === url);
-  const directDescriptor = target.directDescriptor ?? (saved?.directDescriptor === true);
   if (!adding && !saved) throw new SourceError('removed', 'أُزيل الموقع من القائمة.');
+  const started = Date.now();
   let snapshot;
   try {
-    checkBlocked(url);
     const prior = saved ? await indexStore(url).catch(() => null) : null;
     snapshot = await readWddpSite(url, prior, { signal, confirmWarning, directDescriptor });
     signal.throwIfAborted();
-    checkBlocked(url);
   } catch (error) {
+    if (!signal.aborted) await recordFailure(url, started, 'catalog', error).catch(() => {});
     // A transport failure cannot confirm removal. Never show a stale fallback.
     if (saved && !signal.aborted &&
-        !['timeout', 'network', 'rate_limit'].includes(error.code) && error.status !== 429) {
+        !['disabled', 'timeout', 'network', 'rate_limit'].includes(error.code) && error.status !== 429) {
       await forgetIndex(url);
     }
     throw error;
@@ -159,5 +203,11 @@ export async function syncSite(address, { signal, confirmWarning, adding }) {
     }
   }
   signal.throwIfAborted();
-  return { ...snapshot, name, cached };
+  const result = { ...snapshot, name, cached };
+  // A full directory must never break an explicit subscription or a read.
+  try {
+    await recordSource(result, { started, directDescriptor, via: 'subscription' });
+  } catch { result.directoryUnavailable = true; }
+  signal.throwIfAborted();
+  return result;
 }

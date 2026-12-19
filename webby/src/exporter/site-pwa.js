@@ -3,6 +3,8 @@
  * لكل موقع مُصدَّر.
  */
 
+import { publicationMap } from '../core/site-map.js';
+
 export function buildSiteManifest(project, { safeName, siteUrl }) {
   const meta = project.meta || {};
   const name = meta.name || 'My Website';
@@ -165,7 +167,7 @@ self.addEventListener('message', (e) => {
 `;
 }
 
-export function buildWebbyConfig(project) {
+export function buildWebbyConfig(project, manifest = publicationMap(project, project.meta?.link)) {
   const meta = project.meta || {};
   return JSON.stringify(
     {
@@ -173,8 +175,10 @@ export function buildWebbyConfig(project) {
       site_url: meta.link || '',
       owner: meta.username || meta.name || '',
       owner_display: meta.name || '',
+      discovery: manifest.discovery,
       bundle: {
-        websites: [],
+        websites: manifest.bundle.websites,
+        site_urls: manifest.bundle.site_urls,
         apis: [],
         rss: []
       },
@@ -205,6 +209,7 @@ export const WEBBY_FILES = [
   'src/core/feed.js',
   'src/core/site-home.js',
   'src/core/wddp-reader.js',
+  'src/core/site-map.js',
   'src/web/safety/local-checks.js',
   'src/web/safety/observation-store.js',
   'src/web/safety/policy-engine.js',
@@ -271,6 +276,8 @@ export const WEBBY_FILES = [
   'src/web/ui/video-modal.js',
   'src/web/ui/view.js',
   'src/web/core/webby-sites.js',
+  'src/web/core/source-directory.js',
+  'src/web/core/site-discovery.js',
   'src/web/ui/webby-sites.js',
   'src/web/ui/web-settings.js',
   'src/web/ui/source-filter.js',

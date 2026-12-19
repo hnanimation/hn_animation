@@ -1,9 +1,9 @@
 import { attachSearchHistory } from '../web/ui/search-history.js';
 import { attachIntentPicker } from '../web/ui/intent-picker.js';
-import { addSearchHistory, getUserData } from '../core/user-data.js';
+import { addSearchHistory } from '../core/user-data.js';
 import { initReaderHome } from '../core/site-home.js';
-import { readWddpSite } from '../core/wddp-reader.js';
-import { publicationAddress, savedSites } from '../web/core/webby-sites.js';
+import { inspectSite, publicationAddress, savedSites } from '../web/core/webby-sites.js';
+import { requireCatalog } from '../web/safety/local-checks.js';
 import { initWebView, showWebView, runSearch as runSearchFromWebView, clearWebFeed, removeFeedPool } from '../web/ui/view.js';
 import { newProject, getCurrentProject, replaceProject } from '../core/project.js';
 import { createSection, SECTION_TYPES, getSectionIcon } from '../core/sections.js';
@@ -219,16 +219,10 @@ export function initApp(root) {
       const address = publicationAddress(input);
       if (!home.address(address)) throw new Error('تحقّق من عنوان الموقع الأساسي.');
       if (address !== home.here && address !== home.pinned) {
-        const { subscriptions, blocked_sources: blocked } = getUserData();
-        if (Array.isArray(blocked) && (blocked.includes(address) || blocked.includes(new URL(address).hostname))) {
-          throw new Error('هذا الموقع ضمن قائمة المصادر المحظورة.');
-        }
-        const known = subscriptions?.find?.(s => s?.type === 'wddp' && s.url === address);
-        const directDescriptor = known?.directDescriptor === true ||
-          (/\/wddp\.json$/.test(input.trim()) && !input.includes('/.well-known/'));
         const progress = showProgress('جارٍ التحقّق من الموقع الأساسي…');
         try {
-          await readWddpSite(address, null, { directDescriptor });
+          const { manifest } = await inspectSite(input);
+          requireCatalog(manifest);
         } finally { progress.close(); }
         if (!await showConfirm('سيُفتح اكتشافي والمفضلة والنشر في ' + address, 'اعتماد الموقع')) return;
       }

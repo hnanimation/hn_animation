@@ -15,8 +15,8 @@
     "version": "0.1.0",
     "min_compatible": "0.1.0"
   },
-  "generated_at": "2026-12-16T20:41:45.273Z",
-  "generated_at_unix": 1797453705,
+  "generated_at": "2026-12-19T21:21:31.938Z",
+  "generated_at_unix": 1797715291,
   "revision": "4ed139b2299da67b44bac71c70303689",
   "capabilities": {
     "catalog": {
@@ -56,7 +56,15 @@
     "license": null
   },
   "bundle": {
-    "websites": [],
-    "feeds": []
+    "websites": [
+      "webby-2f88e6.gitlab.io"
+    ],
+    "feeds": [],
+    "site_urls": [
+      "https://webby-2f88e6.gitlab.io/"
+    ]
+  },
+  "discovery": {
+    "listed": true
   }
 }

@@ -1,10 +1,12 @@
 // Standalone WDDP v0.1 reader. The caller chooses the site and owns the
 // previous snapshot. No automatic crawling, credentials or search mutations.
 import {
-  siteRoot, checkIdentity, checkManifest, checkItems, getJson, SourceError
+  siteRoot, checkIdentity, checkManifest, requireCatalog, checkItems, getJson, SourceError,
+  readRequirement, requirePublicRead
 } from '../web/safety/local-checks.js';
 import { deferSource } from '../web/safety/observation-store.js';
 import { allowSource } from '../web/safety/policy-engine.js';
+import { publicAddress } from './site-map.js';
 
 // Apply a complete, matching delta to a new map. Never mutate the previous
 // snapshot, even if a host is in the middle of replacing its public files.
@@ -64,12 +66,86 @@ async function readChanges(site, previous, manifest, signal) {
   return items;
 }
 
-export async function readWddpSite(address, previous = null, { signal, confirmWarning, directDescriptor = false } = {}) {
+// One safety decision and one descriptor read for either operation. The
+// descriptor reports declarations only, never proof that an endpoint works.
+async function withManifest(address, { signal, confirmWarning, directDescriptor = false, fromMap = false }, consume) {
   signal?.throwIfAborted();
   const site = siteRoot(address);
   const decision = await allowSource(site, confirmWarning);
+  if (fromMap && (decision.action !== 'show_normal' || !publicAddress(site.href))) {
+    throw new SourceError('review', 'يحتاج هذا العنوان إلى مراجعة قبل اكتشافه.');
+  }
   try {
     const manifest = await readManifest(site, signal, directDescriptor);
+    signal?.throwIfAborted();
+    // A referring publisher cannot opt another site into discovery.
+    // Recheck on every map-only preview before requesting any content.
+    if (fromMap) {
+      if (!manifest.site_id || publicAddress(manifest.url) !== site.href) {
+        throw new SourceError('identity', 'تعذّر تأكيد عنوان النشر العام.');
+      }
+      if (manifest.discovery?.listed !== true) {
+        throw new SourceError('unlisted', 'لم يسمح صاحب الموقع بظهوره في الخرائط العامة.');
+      }
+      requirePublicRead(manifest, 'discovery');
+    }
+    let content;
+    if (consume) {
+      try {
+        content = await consume(site, manifest, signal);
+      } catch (error) {
+        if (error instanceof SourceError) {
+          // A freshly declared restriction can also revoke a different
+          // previously verified reader. Do not put remote data on errors.
+          error.readConditions = {};
+          for (const key of ['catalog', 'feed', 'changes']) {
+            const reason = readRequirement(manifest, key);
+            if (reason) error.readConditions[key] = reason;
+          }
+        }
+        throw error;
+      }
+    }
+    const safety = await allowSource(site, undefined, decision);
+    if (fromMap && safety.action !== 'show_normal') throw new SourceError('review', 'يلزم فحص المصدر مجدداً.');
+    signal?.throwIfAborted();
+    return { address: site.href, manifest, ...content, safety };
+  } catch (error) {
+    if (error.status === 429) await deferSource(site, error.retryAfter);
+    throw error;
+  }
+}
+
+export function inspectWddpSite(address, options = {}) {
+  return withManifest(address, options);
+}
+
+// Webby feed v1 represents recent items only. It cannot seed a full catalog
+// snapshot, satisfy a delta, or establish that remote search works.
+export function readWddpFeed(address, options = {}) {
+  return withManifest(address, options, async (site, manifest, signal) => {
+    const path = manifest.endpoints.feed;
+    if (!path || manifest.capabilities.feed?.enabled === false) {
+      throw new SourceError('feed_unavailable', 'لا يعلن هذا الموقع عن خلاصة متاحة.');
+    }
+    requirePublicRead(manifest, 'feed');
+    const feed = await getJson(site, path, signal);
+    if (feed?.version !== 1 || !feed.site || typeof feed.site !== 'object' || Array.isArray(feed.site) ||
+        !Array.isArray(feed.items) || feed.items.length > 10000) {
+      throw new SourceError('feed', 'تعذّرت قراءة خلاصة Webby بالإصدار الأول.');
+    }
+    if (feed.site.url && siteRoot(feed.site.url).href !== site.href) {
+      throw new SourceError('identity', 'عنوان الخلاصة لا يطابق مسار نشر الموقع.');
+    }
+    checkItems(feed.items, feed.items.length, site);
+    const items = feed.items.map(item => ({ ...item, published_at: item.published_at ?? item.date }));
+    return { items, source: 'feed' };
+  });
+}
+
+export function readWddpSite(address, previous = null, options = {}) {
+  return withManifest(address, options, async (site, manifest, signal) => {
+    requireCatalog(manifest);
     const { endpoints, capabilities, revision } = manifest;
     const total = capabilities.catalog.total_items;
     let items;
@@ -78,7 +154,7 @@ export async function readWddpSite(address, previous = null, { signal, confirmWa
       if (previous.revision === revision && previous.items?.length === total) {
         items = previous.items;
         source = 'unchanged';
-      } else if (capabilities.changes.enabled) {
+      } else if (capabilities.changes.enabled && !readRequirement(manifest, 'changes')) {
         items = await readChanges(site, previous, manifest, signal);
         if (items) source = 'changes';
       }
@@ -94,11 +170,6 @@ export async function readWddpSite(address, previous = null, { signal, confirmWa
       items = catalog.items;
     }
     checkItems(items, total, site);
-    const safety = await allowSource(site, undefined, decision);
-    signal?.throwIfAborted();
-    return { address: site.href, manifest, revision, items, source, safety };
-  } catch (error) {
-    if (error.status === 429) await deferSource(site, error.retryAfter);
-    throw error;
-  }
+    return { revision, items, source };
+  });
 }
