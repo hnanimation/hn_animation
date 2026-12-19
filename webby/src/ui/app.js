@@ -1,6 +1,6 @@
 import { attachSearchHistory } from '../web/ui/search-history.js';
 import { attachIntentPicker } from '../web/ui/intent-picker.js';
-import { addSearchHistory } from '../core/user-data.js';
+import { addSearchHistory, getSearchHistory } from '../core/user-data.js';
 import { initReaderHome } from '../core/site-home.js';
 import { inspectSite, publicationAddress, savedSites } from '../web/core/webby-sites.js';
 import { requireCatalog } from '../web/safety/local-checks.js';
@@ -63,10 +63,6 @@ function markClean() {
   updateDirtyUI();
 }
 
-function isEmbeddedMode() {
-  return location.pathname.includes('/webby/');
-}
-
 function safe(label, fn) {
   try {
     return fn();
@@ -107,6 +103,15 @@ export function initApp(root) {
 
       <div class="view active" data-view="thisweb">
         <div class="thisweb-container">
+          <div class="site-tools" dir="rtl">
+            <div class="site-note">
+              <span>يمكنك التصفّح دون إنشاء موقع.</span>
+              <button type="button" data-welcome="never">لا تُظهر مجددًا</button>
+            </div>
+            <a class="site-direct" href="../index.html" hidden>فتح الموقع مباشرة</a>
+            <button type="button" class="site-install" data-welcome="install">تثبيت التطبيق</button>
+            <button type="button" class="site-create" data-welcome="create">أنشئ موقعك</button>
+          </div>
           <div id="thisweb-content"></div>
         </div>
       </div>
@@ -173,13 +178,13 @@ export function initApp(root) {
         <span class="bottom-icon" data-icon="search" data-icon-size="22"></span>
         <span class="bottom-label">بحث</span>
       </button>
-      <button class="bottom-btn" data-view="web">
+      <button class="bottom-btn" data-view="web" title="تصفّح المحتوى" aria-label="Web، تصفّح المحتوى">
         <span class="bottom-icon" data-icon="earth" data-icon-size="22"></span>
         <span class="bottom-label">Web</span>
       </button>
       <button class="bottom-btn active" data-view="thisweb">
         <span class="bottom-icon" data-icon="house" data-icon-size="22"></span>
-        <span class="bottom-label">thisweb</span>
+        <span class="bottom-label">هذا الموقع</span>
       </button>
       <button class="bottom-btn" data-view="bookmarks">
         <span class="bottom-icon" data-icon="bookmark" data-icon-size="22"></span>
@@ -272,6 +277,78 @@ export function initApp(root) {
   const fileInput = document.getElementById('file-input');
   const folderStatus = document.getElementById('folder-status');
   const thiswebContent = document.getElementById('thisweb-content');
+  const siteTools = root.querySelector('.site-tools');
+  root.classList.toggle('hosted-reader', !!home);
+  const welcomeKey = 'webby.thisweb.welcome.v1:' + (home?.here || new URL('./', location.href).href);
+  const welcome = document.createElement('dialog');
+  welcome.className = 'site-welcome';
+  welcome.dir = 'rtl';
+  welcome.setAttribute('aria-labelledby', 'site-welcome-title');
+  welcome.innerHTML = `
+    <button type="button" class="welcome-close" data-welcome="close" aria-label="إغلاق">✕</button>
+    <h2 id="site-welcome-title">تصفّح Webby بطريقتك</h2>
+    <p>لا تحتاج إلى موقع شخصي للتصفّح. يبقى التنبيه العلوي حتى تربط موقعك أو تختار «لا تُظهر مجددًا».</p>
+    <p class="welcome-install"></p>
+    <div class="welcome-actions">
+      <button type="button" class="site-create" data-welcome="create">أنشئ موقعك</button>
+      <button type="button" class="site-install" data-welcome="install">تثبيت التطبيق</button>
+      <button type="button" data-welcome="close" autofocus>متابعة التصفّح</button>
+    </div>
+    <button type="button" data-welcome="never">لا تُظهر مجددًا</button>`;
+  root.appendChild(welcome);
+  let welcomeState = '';
+  let welcomeReady = false;
+  let enteredSite = false;
+  let linkedHere = false;
+
+  function saveWelcome(value) {
+    welcomeState = String(value);
+    try { localStorage.setItem(welcomeKey, welcomeState); } catch {}
+  }
+
+  function showSiteWelcome() {
+    if (!welcomeReady || root.dataset.currentView !== 'thisweb' || document.hidden) return;
+    try {
+      const stored = localStorage.getItem(welcomeKey);
+      if (stored === 'hidden' || Number(stored) > Number(welcomeState)) welcomeState = stored;
+    } catch {}
+    const hide = linkedHere || welcomeState === 'hidden';
+    siteTools.querySelector('.site-note').hidden = hide;
+    siteTools.querySelector('.site-direct').hidden = !home || !hide;
+    siteTools.querySelector('.site-create').textContent = linkedHere ? 'فتح أداة البناء' : 'أنشئ موقعك';
+    if (hide) welcome.close();
+    if (enteredSite) return;
+    enteredSite = true;
+    const visits = Number(welcomeState) || 0;
+    if (hide || visits >= 5) return;
+    const note = welcome.querySelector('.welcome-install');
+    note.hidden = !home || home.standalone;
+    note.textContent = home && home.home !== home.here
+      ? 'ارجع إلى موقعك الأساسي وثبّت Webby من هناك. افتحه من أيقونته لتجد اهتماماتك ومفضّلتك في مكان واحد.'
+      : 'ثبّت Webby وافتحه من أيقونته ليبقى هذا موقعك الأساسي. ترتبط اهتماماتك ومفضّلتك به على هذا الجهاز.';
+    welcome.showModal();
+    saveWelcome(visits + 1);
+  }
+
+  function handleWelcome(event) {
+    const action = event.target.closest('[data-welcome]')?.dataset.welcome;
+    if (!action) return;
+    welcome.close();
+    if (action === 'never') {
+      saveWelcome('hidden');
+      showSiteWelcome();
+    } else if (action === 'create') {
+      if (!home?.visit('publish')) setView('publish');
+    } else if (action === 'install') {
+      home?.install();
+    }
+  }
+  welcome.addEventListener('click', handleWelcome);
+  siteTools.addEventListener('click', handleWelcome);
+  document.addEventListener('visibilitychange', showSiteWelcome);
+  window.addEventListener('storage', e => {
+    if (e.key === welcomeKey && e.newValue === 'hidden') showSiteWelcome();
+  });
 
     function getLocalSiteUrl() {
     const host = location.hostname;
@@ -308,6 +385,17 @@ export function initApp(root) {
     /* ===== Topbar Search ===== */
   const topbarSearchInput = document.getElementById('topbar-search-input');
   const topbarSearchBtn = document.getElementById('topbar-search-btn');
+  const feedback = document.createElement('div');
+  feedback.className = 'interest-toast';
+  feedback.setAttribute('role', 'status');
+  feedback.setAttribute('aria-atomic', 'true');
+  root.appendChild(feedback);
+  let toastTimer;
+  function interestNotice(message) {
+    clearTimeout(toastTimer);
+    feedback.textContent = message;
+    toastTimer = setTimeout(() => { feedback.textContent = ''; }, 2000);
+  }
 
   const searchableViews = ['search', 'web', 'thisweb'];
   const viewSearchMemory = { search: '', web: '', thisweb: '' };
@@ -322,19 +410,27 @@ export function initApp(root) {
     console.log('%c🔍 Search with intents:', 'color:#4f9dff', activeIntents);
   }
 
-  // سجّل البحث
-  try {
-    if (currentView === 'web') {
-      addSearchHistory(q, 'web');
-    } else {
-      addSearchHistory(q, 'default');
+  if (currentView === 'web') {
+    if (q.length < 2) {
+      interestNotice('اكتب حرفين على الأقل');
+      return;
     }
-  } catch { /* ignore */ }
+    const previous = getSearchHistory('web').find(item => item.toLowerCase() === q.toLowerCase());
+    const interest = previous || q;
+    addSearchHistory(interest, 'web');
+    const saved = getSearchHistory('web')[0] === interest;
+    interestNotice(!saved ? 'تعذّر حفظ الاهتمام على هذا الجهاز' :
+      previous ? 'هذا الاهتمام مضاف بالفعل' : 'تم إضافة اهتمام جديد');
+    if (saved) topbarSearchInput.value = '';
+    runSearchFromWebView(interest, { activeIntents }).catch(() => {
+      if (currentView === 'web') interestNotice('تعذّر تحديث المحتوى الآن');
+    });
+  } else {
+    addSearchHistory(q, 'default');
+  }
 
     if (currentView === 'search') {
     safe('search.runSearch', () => runSearchFromSearchView(q, { activeIntents }));
-  } else if (currentView === 'web') {
-    safe('web.runSearch', () => runSearchFromWebView(q, { activeIntents }));
   } else if (currentView === 'thisweb') {
     setView('search');
     setTimeout(() => {
@@ -350,7 +446,7 @@ export function initApp(root) {
 }
 
   topbarSearchInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       triggerTopbarSearch();
     }
@@ -447,6 +543,8 @@ export function initApp(root) {
       await saveHandle(handle, project.meta.link, {
         copy: project.copyOfSite === siteAddress(project.meta.link)
       });
+      const site = siteAddress(project.meta.link);
+      if (site && (!home || home.here === site) && project.copyOfSite !== site) linkedHere = true;
     } catch (err) {
       console.warn('[Webby] folder link:', err);
       folderStatus.textContent += ' (الارتباط لهذه الجلسة فقط)';
@@ -472,6 +570,8 @@ export function initApp(root) {
       if (!saved) return;
       const { handle, site } = saved;
       if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
+        // The link still exists. Suppress the invitation without accessing the folder.
+        linkedHere = !!site && (!home || home.here === site);
         folderStatus.textContent = 'استخدم «فتح» للسماح بقراءة مجلد المشروع';
         return;
       }
@@ -481,7 +581,10 @@ export function initApp(root) {
         accept: p => siteAddress(p.meta.link) === site && p.copyOfSite !== site,
         onMissing: () => false
       });
-      if (project) showProject(project);
+      if (project) {
+        linkedHere = !!site && (!home || home.here === site);
+        showProject(project);
+      }
       else folderStatus.textContent = 'تغيّر المشروع المرتبط. اختر مجلده من «فتح»';
     } catch (err) {
       console.warn('[Webby] restoreLinkedFolder:', err);
@@ -511,44 +614,18 @@ export function initApp(root) {
     const url = (meta.link || '').trim();
     const hasProject = !!project.sections?.length;
 
-    thiswebContent.innerHTML = '';
-
-    /* ===== embedded: العودة إلى الموقع الأصلي ===== */
-    if (isEmbeddedMode()) {
-      const wrap = document.createElement('div');
-      wrap.className = 'thisweb-empty-wrap';
-
-      const inner = document.createElement('div');
-      inner.className = 'thisweb-empty-inner';
-      inner.innerHTML = `
-        <span class="thisweb-header-icon">${getIcon('house', 48)}</span>
-        <h2>هذا الموقع</h2>
-        <p class="thisweb-empty-title">أنت داخل Webby</p>
-        <p class="thisweb-empty-hint">
-          هذا موقع شخص آخر. للعودة إلى محتواه، اضغط الزر أدناه.
-          لبناء موقعك الخاص، استخدم زر <strong>نشر</strong>.
-        </p>
-      `;
-
-      const backBtn = document.createElement('a');
-      backBtn.className = 'thisweb-btn primary';
-      backBtn.href = '../index.html';
-      backBtn.innerHTML = `<span>${getIcon('earth', 16)}</span> العودة إلى الموقع`;
-      inner.appendChild(backBtn);
-
-      const goBuilder = document.createElement('button');
-      goBuilder.className = 'thisweb-btn';
-      goBuilder.style.marginTop = '8px';
-      goBuilder.innerHTML = `<span>${getIcon('blocks', 16)}</span> اذهب إلى البناء`;
-      goBuilder.addEventListener('click', () => {
-        if (!home?.visit('publish')) setView('publish');
-      });
-      inner.appendChild(goBuilder);
-
-      wrap.appendChild(inner);
-      thiswebContent.appendChild(wrap);
+    // Use only the containing publication, never a user-supplied project URL.
+    if (home) {
+      if (root.dataset.currentView !== 'thisweb' || thiswebContent.firstElementChild) return;
+      const frame = document.createElement('iframe');
+      frame.id = 'current-site-frame';
+      frame.title = 'الموقع الحالي';
+      frame.src = new URL('index.html', home.here).href;
+      frame.allowFullscreen = true;
+      thiswebContent.appendChild(frame);
       return;
     }
+    thiswebContent.replaceChildren();
 
     /* ===== الحالة 3: Offline Preview ===== */
     if (thiswebOfflineMode && hasProject) {
@@ -661,13 +738,13 @@ export function initApp(root) {
       /* ===== الحالة 1: لا رابط ===== */
       const emptyText = document.createElement('p');
       emptyText.className = 'thisweb-empty-title';
-      emptyText.textContent = 'لم تنشر موقعك بعد.';
+      emptyText.textContent = 'لا يوجد موقع مرتبط بعد.';
       inner.appendChild(emptyText);
 
       const hint = document.createElement('p');
       hint.className = 'thisweb-empty-hint';
       hint.textContent =
-        'بعد أن تُصدّر موقعك وترفعه على أي استضافة (GitHub Pages، Netlify، Cloudflare Pages...)، الصق الرابط هنا ليعرفه Webby.';
+        'إذا نشرت موقعك، أضف رابطه هنا.';
       inner.appendChild(hint);
 
       if (localUrl && hasProject) {
@@ -714,12 +791,6 @@ export function initApp(root) {
 
       inner.appendChild(actions);
 
-      const goBuilder = document.createElement('button');
-      goBuilder.className = 'thisweb-btn';
-      goBuilder.style.marginTop = '8px';
-      goBuilder.innerHTML = `<span>${getIcon('blocks', 16)}</span> اذهب إلى البناء`;
-      goBuilder.addEventListener('click', () => setView('publish'));
-      inner.appendChild(goBuilder);
     }
 
     wrap.appendChild(inner);
@@ -740,6 +811,13 @@ export function initApp(root) {
 
     currentView = viewName;
     root.dataset.currentView = viewName;
+    const adding = viewName === 'web';
+    if (!adding) feedback.textContent = '';
+    topbarSearchBtn.title = adding ? 'إضافة اهتمام' : 'بحث';
+    topbarSearchBtn.setAttribute('aria-label', topbarSearchBtn.title);
+    topbarSearchBtn.innerHTML = adding
+      ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>'
+      : getIcon('search', 18);
 
     root.querySelectorAll('.view').forEach((v) => {
       v.classList.toggle('active', v.dataset.view === viewName);
@@ -747,6 +825,8 @@ export function initApp(root) {
 
     root.querySelectorAll('.bottom-btn[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === viewName);
+      if (b.dataset.view === viewName) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
 
     const previewSection = root.querySelector('.preview');
@@ -756,9 +836,13 @@ export function initApp(root) {
 
     if (viewName !== 'thisweb') {
       thiswebOfflineMode = false;
+      enteredSite = false;
+      welcome.close();
+      if (home) thiswebContent.replaceChildren();
     }
     if (viewName === 'thisweb') {
       renderThisWeb();
+      showSiteWelcome();
     }
 
     if (viewName === 'web') {
@@ -791,7 +875,7 @@ export function initApp(root) {
       if (viewName === 'search') {
         topbarSearchInput.placeholder = 'ابحث مؤقتًا...';
       } else if (viewName === 'web') {
-        topbarSearchInput.placeholder = 'ابحث في الشبكة...';
+        topbarSearchInput.placeholder = 'أضف اهتمامًا…';
       } else {
         topbarSearchInput.placeholder = 'ابحث...';
       }
@@ -1366,7 +1450,12 @@ export function initApp(root) {
 
   setView(savedView);
 
-  if (!home || home.home === home.here) projectAction(restoreLinkedFolder);
+  const restored = !home || home.home === home.here
+    ? projectAction(restoreLinkedFolder) : Promise.resolve();
+  restored.then(() => {
+    welcomeReady = true;
+    showSiteWelcome();
+  });
 
     /* ===== قبل الإغلاق: تحذير إذا توجد تغييرات غير محفوظة ===== */
   window.addEventListener('beforeunload', (e) => {

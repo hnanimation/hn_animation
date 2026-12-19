@@ -279,6 +279,7 @@ export const WEBBY_FILES = [
   'src/web/core/source-directory.js',
   'src/web/core/site-discovery.js',
   'src/web/ui/webby-sites.js',
+  'src/web/ui/site-feed.js',
   'src/web/ui/web-settings.js',
   'src/web/ui/source-filter.js',
   'src/web/ui/intent-picker.js',

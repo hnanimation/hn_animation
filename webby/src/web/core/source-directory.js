@@ -87,7 +87,11 @@ function update(address, started, change) {
 // Call only with a result returned by the guarded WDDP reader. Reading a
 // cached catalog is not a new successful request for the catalog endpoint.
 export function recordSource(result, { started, directDescriptor, via }) {
-  return update(result.address, started, previous => sourceRow(result, previous, directDescriptor, via));
+  return update(result.address, started, previous => {
+    // A late feed response must not restore a forgotten or withdrawn map entry.
+    if (via === 'map' && !previous?.referredBy?.length) return;
+    return sourceRow(result, previous, directDescriptor, via);
+  });
 }
 
 function sourceRow(result, previous, directDescriptor, via) {
@@ -194,8 +198,14 @@ function describe(row, user) {
   return { ...row, disabled, blocked, usable };
 }
 
-export async function listSources() {
-  const rows = await transaction('readonly', store => store.index('updated').getAll());
+export async function listSources(here) {
+  let rows = await transaction('readonly', store => store.index('updated').getAll());
+  // Repair old circular walks. Keep explicit additions and all outgoing edges.
+  if (here && rows.some(row => row.address === here && row.referredBy?.length)) {
+    await recordMapScan({ started: Date.now(), found: new Map(), maps: new Map(),
+      withdrawn: new Set([here]), failed: new Set() });
+    rows = await transaction('readonly', store => store.index('updated').getAll());
+  }
   const user = getUserData();
   const known = new Set(rows.map(r => r.address));
   rows.reverse();

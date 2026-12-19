@@ -1,4 +1,5 @@
 import { publicAddress, mapLinks } from '../../core/site-map.js';
+import { readerHome } from '../../core/site-home.js';
 import { inspectWddpSite } from '../../core/wddp-reader.js';
 import { requirePublicRead, SourceError } from '../safety/local-checks.js';
 import { recordMapScan, sourceRecord } from './source-directory.js';
@@ -12,6 +13,8 @@ const PARALLEL = 3;
 // search connectors, catalog endpoints or the visitor's private links.
 export async function discoverMap(address, { signal, progress } = {}) {
   const root = publicAddress(address);
+  // A branch can start on a different site. Never rediscover the reader itself.
+  const here = publicAddress(readerHome?.here);
   if (!root) throw new SourceError('address', 'اختر موقعاً منشوراً بعنوان HTTPS عام.');
   const started = Date.now();
   const previous = await sourceRecord(root);
@@ -37,7 +40,7 @@ export async function discoverMap(address, { signal, progress } = {}) {
     const pending = new Map();
     for (const parent of level) {
       for (const url of maps.get(parent)) {
-        if (url === root) continue;
+        if (url === root || url === here) continue;
         if (found.has(url)) {
           found.get(url).parents.add(parent);
           continue;
@@ -77,7 +80,7 @@ export async function discoverMap(address, { signal, progress } = {}) {
       progress?.(checked);
     }
   }
-  if (level.some(url => [...maps.get(url)].some(next => !visited.has(next)))) limited = true;
+  if (level.some(url => [...maps.get(url)].some(next => next !== here && !visited.has(next)))) limited = true;
   await recordMapScan({ found, maps, withdrawn, failed, started, signal });
   return { addresses: [...found.keys()], checked, limited, failed: failed.size, unlisted: checked - found.size - failed.size };
 }

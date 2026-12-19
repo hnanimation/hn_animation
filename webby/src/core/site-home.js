@@ -38,8 +38,64 @@ export function createSiteHome(app) {
     try { sessionStorage.setItem(key, home); } catch {}
   }
   let pinned = read('localStorage');
-  let home = pinned || carried || read('sessionStorage') || here;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // An explicit return link remains valid when visiting a guest in an installed window.
+  const launch = standalone && !app && !document.referrer && !location.hash &&
+    location.pathname === new URL('index.html', here).pathname;
+  let home = pinned || carried || (!launch && read('sessionStorage')) || here;
   rememberTab();
+
+  // Install the containing site even when the reader is open under /webby/.
+  const manifest = document.querySelector('link[rel="manifest"]');
+  if (app && manifest) manifest.href = new URL('manifest.json', here).href;
+  let invite;
+  const dismissed = key + ':install-dismissed';
+  function dismissInstall() {
+    invite?.remove();
+    invite = null;
+    try { sessionStorage.setItem(dismissed, '1'); } catch {}
+  }
+  if (manifest && !standalone) {
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      if (home !== here || invite) return;
+      try { if (sessionStorage.getItem(dismissed)) return; } catch {}
+      invite = document.createElement('aside');
+      invite.className = 'wb-install';
+      invite.dir = 'rtl';
+      invite.setAttribute('aria-label', 'تثبيت Webby');
+      invite.innerHTML =
+        '<div><strong>ثبّت Webby ليبقى هذا موقعك الأساسي</strong>' +
+        '<p>افتحه من أيقونته لتعود إلى اهتماماتك ومفضّلتك في مكان واحد. تبقى بياناتك مرتبطة بهذا الموقع على هذا الجهاز.</p></div>' +
+        '<button type="button" class="wb-install-yes">تثبيت</button>' +
+        '<button type="button" class="wb-install-close" aria-label="إغلاق">✕</button>';
+      const style = document.createElement('style');
+      style.textContent = [
+        '.wb-install{position:fixed;z-index:2000;bottom:calc(82px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(490px,94vw);box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:14px;background:#172131;color:#fff;border:1px solid #43556b;border-radius:16px;box-shadow:0 8px 28px #0006;text-align:right;font:14px/1.55 system-ui,sans-serif}',
+        '.wb-install p{margin:4px 0 0;font-size:13px;color:#d7e4f7}',
+        '.wb-install button{cursor:pointer;border:none;border-radius:10px;padding:0 12px;min-height:38px;background:#2468bf;color:white;font:600 14px system-ui}',
+        '.wb-install .wb-install-close{background:#f03c5729;color:#ff8593;align-self:flex-start}',
+        '#app:is([data-current-view="publish"],[data-current-view="thisweb"]) .wb-install{display:none}',
+        '@media(max-width:480px){.wb-install{display:grid;grid-template-columns:1fr auto}.wb-install-close{grid-column:2;grid-row:1}.wb-install-yes{grid-column:1/-1}}'
+      ].join('');
+      invite.append(style);
+      invite.querySelector('.wb-install-close').onclick = dismissInstall;
+      invite.querySelector('.wb-install-yes').onclick = async () => {
+        if (home !== here) return dismissInstall();
+        try {
+          await event.prompt();
+          dismissInstall();
+        } catch {
+          if (invite) {
+            invite.querySelector('p').textContent = 'جرّب التثبيت من قائمة المتصفح.';
+            invite.querySelector('.wb-install-yes').remove();
+          }
+        }
+      };
+      (app || document.body).appendChild(invite);
+    });
+    window.addEventListener('appinstalled', dismissInstall);
+  }
 
   // Only opt-in Webby destinations understand the suffix on a post link.
   // Modifier clicks and copied links keep the canonical public address.
@@ -62,6 +118,7 @@ export function createSiteHome(app) {
     } catch { throw new Error('تعذّر حفظ الاختيار في هذا المتصفح.'); }
     pinned = chosen;
     home = chosen || here;
+    if (home !== here && invite) dismissInstall();
     rememberTab();
     render();
   }
@@ -135,7 +192,11 @@ export function createSiteHome(app) {
     }
     render();
   }
-  return { here, get home() { return home; }, get pinned() { return pinned; }, address, save, visit, carry };
+  return {
+    here, standalone, get home() { return home; }, get pinned() { return pinned; },
+    install() { invite?.querySelector('.wb-install-yes')?.click(); },
+    address, save, visit, carry
+  };
 }
 
 export let readerHome = null;

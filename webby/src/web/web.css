@@ -1047,6 +1047,32 @@ dialog.web-settings-modal::backdrop {
 
 /* Webby subscriptions share the toolbar, but do not enter search pools. */
 #web-view-root .web-filters { display: flex; border-radius: 20px; flex-shrink: 0; }
+#web-view-root .web-filter-btn {
+  width: auto;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 20px;
+  gap: 5px;
+  font: 600 13px system-ui, sans-serif;
+}
+#web-view-root .web-filter-btn.active { background: #2468bf; }
+#web-results .web-card-badge {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+#web-results [data-type="video"]:not(.wb-site-card) .web-card-badge::before { content: "فيديو · "; }
+#web-results [data-type="image"]:not(.wb-site-card) .web-card-badge::before { content: "صورة · "; }
+.wvm-close, .ws-close {
+  min-width: 36px;
+  min-height: 36px;
+  background: rgb(232 40 65 / 18%);
+  border: 1px solid rgb(255 74 96 / 45%);
+  color: #ff7885;
+}
+.wvm-close:hover, .ws-close:hover { background: rgb(232 40 65 / 32%); }
 #webby-sites-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 34px; padding: 4px 12px; flex-shrink: 0;
@@ -1057,7 +1083,9 @@ dialog.web-settings-modal::backdrop {
 #webby-sites-btn:hover { border-color: var(--accent); }
 #webby-sites-btn[aria-pressed="true"] { color: #07182c; background: var(--accent); border-color: var(--accent); }
 #web-view-root.wb-sites-open .web-filter-btn.active { color: var(--text-muted); background: transparent; }
-#web-view-root.wb-sites-open :is(#web-status,#web-empty,#web-results,#web-source-filter-btn),
+.wb-feed-note { text-align: center; font-size: 12px; color: var(--text-muted); padding: 3px 8px; }
+.wb-feed-note:empty,
+#web-view-root.wb-sites-open :is(#web-status,#web-empty,#web-results,#web-source-filter-btn,.wb-feed-note),
 .wb-sites [hidden], .wb-sites[hidden], #ws-add-site[hidden] { display: none !important; }
 #web-view-root .web-actions { margin-inline-start: auto; }
 dialog.web-settings-modal[open] { display: flex; flex-direction: column; }

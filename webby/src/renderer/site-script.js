@@ -556,8 +556,9 @@ export const SITE_SCRIPT = `(function(){
     });
   }
 
-  /* ===== Bottom Bar — لا يظهر داخل /webby/ ===== */
-  if (!isWebbyApp) {
+  // The current-site pane already has the reader's navigation. Builder previews keep theirs.
+  var inReader = isInIframe && window.frameElement?.id === 'current-site-frame';
+  if (!isWebbyApp && !inReader) {
     injectBottomBar();
   }
 
@@ -579,6 +580,10 @@ export const SITE_SCRIPT = `(function(){
       var btn = document.createElement('button');
       btn.className = 'site-bottom-btn' + (b.active ? ' active' : '');
       btn.setAttribute('data-action', b.action);
+      if (b.action === 'web') {
+        btn.title = 'تصفّح المحتوى';
+        btn.setAttribute('aria-label', 'Web، تصفّح المحتوى');
+      }
       btn.type = 'button';
       if (b.active) btn.setAttribute('aria-current', 'page');
       btn.innerHTML =
@@ -609,6 +614,10 @@ export const SITE_SCRIPT = `(function(){
 
     // في موقع منشور (مستقل) → انتقال عادي
     if (action === 'thisweb') {
+      if (siteHome) {
+        window.location.href = 'webby/index.html?view=thisweb';
+        return;
+      }
       var here = location.pathname.split('/').pop() || 'index.html';
       if (here !== 'index.html' && here !== '') {
         window.location.href = 'index.html';
@@ -633,39 +642,6 @@ export const SITE_SCRIPT = `(function(){
     window.addEventListener('load', function(){
       navigator.serviceWorker.register('service-worker.js').catch(function(){});
     });
-  }
-
-  var deferredPrompt = null;
-  window.addEventListener('beforeinstallprompt', function(e){
-    e.preventDefault();
-    deferredPrompt = e;
-    showInstallBtn();
-  });
-  window.addEventListener('appinstalled', function(){
-    deferredPrompt = null;
-    hideInstallBtn();
-  });
-
-  function showInstallBtn(){
-    if (document.getElementById('site-install-btn')) return;
-    var btn = document.createElement('button');
-    btn.id = 'site-install-btn';
-    btn.className = 'site-install-btn';
-    btn.textContent = '📱 ثبّت الموقع';
-    btn.addEventListener('click', function(){
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(function(){
-        deferredPrompt = null;
-        hideInstallBtn();
-      });
-    });
-    document.body.appendChild(btn);
-  }
-
-  function hideInstallBtn(){
-    var b = document.getElementById('site-install-btn');
-    if (b) b.remove();
   }
 
   /* ===== Protections ===== */

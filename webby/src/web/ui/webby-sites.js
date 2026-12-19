@@ -31,7 +31,7 @@ function webbyLink(anchor, url) {
 
 // Keep previews out of the search cache. No audio/video or original download
 // is required to display a post. A missing thumbnail leaves a readable card.
-async function preview(img, signal) {
+export async function preview(img, signal) {
   const limit = 2 * 1024 * 1024;
   const response = await fetch(img.dataset.url, {
     signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error'
@@ -60,7 +60,7 @@ async function preview(img, signal) {
   img.src = objectURL;
 }
 
-function postCard(site, post, name) {
+export function postCard(site, post, name) {
   const card = document.createElement('a');
   card.className = 'web-card wb-site-card';
   webbyLink(card, scopedUrl(site, post.url || post.page));
@@ -70,11 +70,14 @@ function postCard(site, post, name) {
     '<div class="web-card-meta"><bdi class="web-card-creator"></bdi><bdi class="wb-site-date"></bdi></div></div>';
   const media = post.media || [];
   const kind = media.find(m => m.type !== 'audio')?.type || media[0]?.type;
+  card.dataset.type = kind || 'text';
+  card.dataset.connector = site.href;
   const caption = labels[kind] || 'نص';
   card.querySelector('.web-card-badge').textContent = caption + (media.length > 1 ? ' · ' + media.length : '');
   card.querySelector('.wb-site-excerpt').textContent = post.description?.trim().slice(0, 220) || caption;
   card.querySelector('h3').textContent = post.title.trim() || post.description?.slice(0, 80) || 'منشور';
-  card.querySelector('.web-card-creator').textContent = post.creator || name;
+  card.querySelector('.web-card-creator').textContent =
+    post.creator && post.creator !== name ? name + ' · ' + post.creator : name;
   if (typeof post.published_at === 'string') {
     card.querySelector('.wb-site-date').textContent = post.published_at.slice(0, 10);
   }
@@ -119,15 +122,15 @@ export function initWebbySites(root, resumeFeed) {
     <div class="wb-sites-tools">
       <div class="wb-map-start" hidden>
         <button type="button" data-action="map">اكتشف مواقع من هنا</button>
-        <p>يتصل بالمواقع المقترحة لقراءة تعريفاتها العامة فقط، دون اشتراك.</p>
+        <p>سيقرأ Webby الخلاصات العامة ويعرضها تلقائياً في Web دون اشتراك. يمكنك تعطيل أي مصدر مكتشف.</p>
       </div>
       <div class="wb-sites-row" hidden>
         <select aria-label="المواقع المضافة"></select>
         <button type="button" data-action="refresh">تحديث</button>
         <button type="button" data-action="remove">إزالة</button>
-        <button type="button" data-action="new" aria-expanded="false" aria-controls="wb-sites-form">+ إضافة موقع</button>
       </div>
-      <form id="wb-sites-form">
+      <button type="button" data-action="new" aria-expanded="false" aria-controls="wb-sites-form">+ إضافة موقع يدوياً</button>
+      <form id="wb-sites-form" hidden>
         <label for="wb-sites-url">رابط موقع Webby</label>
         <div class="wb-sites-entry">
           <input id="wb-sites-url" type="text" inputmode="url" dir="ltr" placeholder="https://example.org/site/"
@@ -246,7 +249,6 @@ export function initWebbySites(root, resumeFeed) {
   function adding(open, focus = true) {
     form.hidden = !open;
     button('new').setAttribute('aria-expanded', String(open));
-    button('cancel').hidden = !selected;
     if (open && focus) input.focus();
     if (!open) input.value = '';
   }
@@ -257,6 +259,7 @@ export function initWebbySites(root, resumeFeed) {
     picker.replaceChildren(...sites.map(({ name, url }) => siteOption(name, url)));
     picker.value = selected;
     row.hidden = !selected || !!current?.previewMethod;
+    button('new').hidden = !!current?.previewMethod;
     button('back').hidden = !current?.previewMethod;
     button('back').textContent = 'العودة إلى مواقع Webby';
     mapStart.hidden = !!current?.previewMethod || !publicAddress(readerHome?.here);
@@ -305,7 +308,7 @@ export function initWebbySites(root, resumeFeed) {
   async function refreshDirectory(address) {
     const sequence = ++listing;
     try {
-      const rows = await listSources();
+      const rows = await listSources(publicAddress(readerHome?.here));
       if (sequence !== listing) return;
       const preferred = address || sources.value;
       records = rows;
@@ -349,7 +352,7 @@ export function initWebbySites(root, resumeFeed) {
       if (method === 'map') {
         updatePicker();
         directory.open = false;
-        form.hidden = true;
+        adding(false);
         button('stop').hidden = false;
         find('.wb-sites-tools').scrollTop = 0;
         status.textContent = 'جارٍ قراءة خريطة الموقع…';
@@ -360,17 +363,17 @@ export function initWebbySites(root, resumeFeed) {
         await refreshDirectory(scan.addresses[0]);
         if (signal.aborted) return;
         const total = scan.addresses.length;
-        directory.open = total > 0;
-        if (!selected) {
-          button('back').hidden = false;
-          button('back').textContent = 'إدخال رابط يدوياً';
-        }
-        status.textContent = total ? 'مواقع اكتُشفت عبر الخريطة · ' + total :
-          scan.checked ? 'لم نجد مواقع متاحة للظهور.' : 'لا توجد روابط عامة في خريطة هذا الموقع.';
+        directory.open = !directory.hidden;
         const messages = [];
         if (scan.failed) messages.push('تعذّر التحقق من ' + scan.failed);
         if (scan.unlisted) messages.push('لم تسمح بالظهور · ' + scan.unlisted);
         if (scan.limited) messages.push('بلغنا حدّ هذه الجولة');
+        if (total) {
+          hide();
+          resumeFeed(scan.addresses, messages);
+          return;
+        }
+        status.textContent = scan.checked ? 'لم نجد مواقع متاحة للظهور.' : 'لا توجد مواقع إضافية في هذه الخريطة.';
         note.textContent = messages.join(' · ');
         note.hidden = !messages.length;
         return;
@@ -381,7 +384,7 @@ export function initWebbySites(root, resumeFeed) {
         await refreshDirectory(info.address);
         if (signal.aborted) return;
         updatePicker();
-        if (!selected) form.hidden = false;
+        adding(false);
         directory.open = true;
         status.textContent = 'تم فحص تعريف الموقع دون اشتراك.';
         note.textContent = warningText(info.safety);
@@ -423,7 +426,7 @@ export function initWebbySites(root, resumeFeed) {
       refreshDirectory();
       status.classList.add('error');
       status.textContent = problem(error);
-      if (isNew || !selected) adding(true);
+      if (isNew || method === 'inspect') adding(true);
     } finally {
       if (loading === controller) finish();
     }
@@ -437,7 +440,8 @@ export function initWebbySites(root, resumeFeed) {
     toggle.setAttribute('aria-pressed', 'true');
     updatePicker();
     refreshDirectory();
-    adding(startAdding || !selected, startAdding || mapStart.hidden);
+    adding(startAdding);
+    directory.open = !startAdding && !selected;
     if (returning?.method && !startAdding) load(returning.address, false, returning, returning.method);
     else if (selected && !startAdding) load(selected, false, returning);
     returning = null;
@@ -463,7 +467,7 @@ export function initWebbySites(root, resumeFeed) {
   button('stop').onclick = () => {
     finish();
     updatePicker();
-    if (!selected) form.hidden = false;
+    adding(false);
     status.textContent = 'توقّف الاكتشاف.';
   };
   button('subscribe').onclick = () => {
@@ -484,7 +488,7 @@ export function initWebbySites(root, resumeFeed) {
       if (current?.address === record.address) {
         clearPosts();
         updatePicker();
-        adding(!selected);
+        adding(false);
       }
       await refreshDirectory();
       status.classList.remove('error');
@@ -528,8 +532,7 @@ export function initWebbySites(root, resumeFeed) {
   // Stop pending work when leaving Web, including thumbnail reads.
   new MutationObserver(() => {
     if (!root.classList.contains('active') && !panel.hidden) {
-      finish();
-      clearPosts();
+      hide();
     }
   }).observe(root, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('storage', event => {
@@ -544,7 +547,7 @@ export function initWebbySites(root, resumeFeed) {
           (blocked_sources.includes(address) || blocked_sources.includes(new URL(address).hostname)))) {
         clearPosts();
         updatePicker();
-        if (!selected) form.hidden = false;
+        adding(false);
         status.textContent = 'أُوقف عرض هذا المصدر.';
       }
     }

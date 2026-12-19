@@ -27,6 +27,7 @@ import met from '../connectors/met.js';
 import bluesky from '../connectors/bluesky.js';
 import { openWebSettings } from './web-settings.js';
 import { initWebbySites } from './webby-sites.js';
+import { initSiteFeed } from './site-feed.js';
 import { initSourceFilter } from './source-filter.js';
 import { runPipeline } from '../pipeline/pipeline.js';
 import { parseQuery } from '../query/parser.js';
@@ -46,7 +47,7 @@ register(cleveland);
 register(met);
 register(bluesky);
 
-let rootEl, gridEl, statusEl, emptyEl, sites;
+let rootEl, gridEl, statusEl, emptyEl, sites, siteFeed;
 let initialized = false;
 
 const DEFAULT_QUERIES = ['sea', 'nature', 'history'];
@@ -62,6 +63,7 @@ const S = {
   pools: new Map(),
   rendered: new Set(),
   filter: 'all',
+  interestVersion: 0,
   autoLoaded: false,
   filling: false,
   timer: null,
@@ -117,7 +119,10 @@ export function initWebView(el) {
   emptyEl = el.querySelector('#web-empty');
 
   sites = initWebbySites(el, showWebView);
+  siteFeed = initSiteFeed(el, gridEl, () => S.filter, updateStatus);
   el.querySelectorAll('.web-filter-btn').forEach((b) => {
+    b.append(b.getAttribute('aria-label'));
+    b.setAttribute('aria-pressed', String(b.dataset.filter === S.filter));
     b.addEventListener('click', () => {
       const resume = sites.isOpen();
       sites.hide();
@@ -135,6 +140,7 @@ export function initWebView(el) {
   }
 
     window.addEventListener('webby:sources-changed', () => {
+    siteFeed.refresh();
     const filters = getSourceFilters();
 
     // 1) احذف بطاقات المصادر المعطلة
@@ -181,6 +187,7 @@ export function initWebView(el) {
     S.pools.clear();
     S.rendered.clear();
     gridEl.innerHTML = '';
+    siteFeed.sync();
     statusEl.textContent = '';
     statusEl.className = 'web-status';
 
@@ -202,7 +209,13 @@ function setFilter(f) {
   S.filter = f;
   rootEl.querySelectorAll('.web-filter-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.filter === f);
+    b.setAttribute('aria-pressed', String(b.dataset.filter === f));
   });
+  gridEl.scrollTop = 0;
+  if (f === 'all') {
+    refreshGrid();
+    return;
+  }
 
   // إخفاء/إظهار البطاقات بدل مسحها
   Array.from(gridEl.children).forEach((card) => {
@@ -253,8 +266,9 @@ async function autoLoad() {
   fillLoop();
 }
 
-export function showWebView() {
+export function showWebView(discovered, messages) {
   if (sites?.isOpen()) return sites.show();
+  siteFeed?.refresh(Array.isArray(discovered) ? discovered : undefined, messages);
   if (!S.autoLoaded) autoLoad();
   else fillLoop();
 }
@@ -282,7 +296,7 @@ async function loadMore() {
 
   try {
     if (renderBatch()) return;
-    if (await fetchOneNeeded()) renderBatch();
+    if (await fetchNextPages()) renderBatch();
   } finally {
     S.filling = false;
     updateStatus();
@@ -328,14 +342,14 @@ async function fillLoop() {
         continue;
       }
 
-      const more = await fetchOneNeeded();
+      const more = await fetchNextPages();
       if (more) {
         retries = 0;
         continue;
       }
 
       const anyMore = Array.from(S.pools.values()).some(
-        (p) => p.imgMore || p.vidMore
+        (p) => (S.filter !== 'video' && p.imgMore) || (S.filter !== 'image' && p.vidMore)
       );
       if (!anyMore) break;
 
@@ -496,7 +510,33 @@ export async function runSearch(query, options = {}) {
   if (!initialized) return;
   const q = String(query || '').trim();
   if (!q) return;
-  if (!options.silent) sites?.hide();
+  if (options.silent) return loadInterest(q, options);
+  sites?.hide();
+  const version = ++S.interestVersion;
+  gridEl.scrollTop = 0;
+  await loadInterest(q, options);
+  // Older requests can enrich the pools without moving the reader again.
+  if (version === S.interestVersion && S.pools.has(q)) refreshGrid(S.pools.get(q));
+  else scheduleFill();
+}
+
+function resetCards() {
+  seenObserver?.disconnect();
+  for (const card of gridEl.children) clearTimeout(seenTimers.get(card));
+  S.rendered.clear();
+  gridEl.replaceChildren();
+  siteFeed.sync();
+  gridEl.scrollTop = 0;
+}
+
+function refreshGrid(interest) {
+  resetCards();
+  if (sites?.isOpen()) return;
+  renderBatch(interest);
+  scheduleFill();
+}
+
+async function loadInterest(q, options) {
 
   const activeIntents = Array.isArray(options.activeIntents)
     ? options.activeIntents
@@ -539,7 +579,6 @@ export async function runSearch(query, options = {}) {
           fromCache: true,
         };
         S.pools.set(q, pool);
-        scheduleFill();
         return;
       }
     } catch (err) {
@@ -556,12 +595,11 @@ export async function runSearch(query, options = {}) {
     if (oldKey !== newKey) {
       // مسح الـ pool لأن الفلترة تغيّرت
       S.pools.delete(q);
-      S.rendered.clear();
-      gridEl.innerHTML = '';
     } else if (!options.silent) {
-      if (pool.imgMore && pool.images.length < 8) await fetchImages(pool);
-      if (pool.vidMore && pool.videos.length < 8) await fetchVideos(pool);
-      scheduleFill();
+      await Promise.all([
+        pool.imgMore && pool.images.length < 8 && fetchImages(pool),
+        pool.vidMore && pool.videos.length < 8 && fetchVideos(pool)
+      ]);
       return;
     }
   }
@@ -574,7 +612,6 @@ export async function runSearch(query, options = {}) {
   }
 
   await addPool(q, options.silent, activeIntents);
-  if (!options.silent) scheduleFill();
 }
 
 /* ============ Fetch ============ */
@@ -1208,34 +1245,28 @@ async function searchConnectors(query, page, perPage, filter, options = {}) {
 
 /* ============ Fetch One ============ */
 
-async function fetchOneNeeded() {
+async function fetchNextPages() {
   const pools = Array.from(S.pools.values());
   if (pools.length === 0) return false;
 
-  const f = S.filter;
-
-  if (f === 'all' || f === 'image') {
-    const imgs = pools.filter(
-      (p) => p.imgMore && !S.loading.has(`${p.query}::img`)
-    );
-    imgs.sort((a, b) => a.images.length - b.images.length);
-    for (const p of imgs) {
-      if (await fetchImages(p)) return true;
+  // Refill both depleted queues together so subsequent pages can also be mixed.
+  async function nextPage(type) {
+    const video = type === 'video';
+    const key = video ? 'vid' : 'img';
+    const list = video ? 'videos' : 'images';
+    const fetchPage = video ? fetchVideos : fetchImages;
+    const candidates = pools.filter(p => p[key + 'More'] && !S.loading.has(p.query + '::' + key));
+    candidates.sort((a, b) => a[list].length - b[list].length);
+    for (const pool of candidates) {
+      if (S.filter !== 'all' && S.filter !== type) break;
+      if (await fetchPage(pool)) return true;
     }
-    if (f === 'image') return false;
+    return false;
   }
 
-  if (f === 'all' || f === 'video') {
-    const vids = pools.filter(
-      (p) => p.vidMore && !S.loading.has(`${p.query}::vid`)
-    );
-    vids.sort((a, b) => a.videos.length - b.videos.length);
-    for (const p of vids) {
-      if (await fetchVideos(p)) return true;
-    }
-  }
-
-  return false;
+  if (S.filter !== 'all') return nextPage(S.filter);
+  const loaded = await Promise.all([nextPage('video'), nextPage('image')]);
+  return loaded.some(Boolean);
 }
 
 let seenObserver = null;
@@ -1252,6 +1283,7 @@ function initSeenObserver() {
         const id = card.getAttribute('data-id');
         if (!id) continue;
         const t = setTimeout(() => {
+          if (!card.isConnected) return;
           const item = cardItems.get(card);
           if (item) markItemSeen(item);
           card.setAttribute('data-novelty', 'seen');
@@ -1328,22 +1360,25 @@ function capWithRelax(pick) {
 
 /* ============ Render ============ */
 
-function renderBatch() {
+function renderBatch(interest) {
   const pools = Array.from(S.pools.values());
   if (pools.length === 0) return false;
   const filters = getSourceFilters();
   const allImages = [];
   const allVideos = [];
+  const candidates = new Set();
 
   for (const p of pools) {
     for (const it of p.images) {
-      if (S.rendered.has(it.id)) continue;
+      if (S.rendered.has(it.id) || candidates.has(it.id)) continue;
       if (filters[it.connector_id] === false) continue;
+      candidates.add(it.id);
       allImages.push(it);
     }
     for (const it of p.videos) {
-      if (S.rendered.has(it.id)) continue;
+      if (S.rendered.has(it.id) || candidates.has(it.id)) continue;
       if (filters[it.connector_id] === false) continue;
+      candidates.add(it.id);
       allVideos.push(it);
     }
   }
@@ -1373,24 +1408,32 @@ function renderBatch() {
   newVideos.sort((a, b) => (b._score || 0) - (a._score || 0));
   seenVideos.sort((a, b) => (b._score || 0) - (a._score || 0));
 
+  // Surface the new interest once within the existing ranked mix.
+  if (interest) {
+    const preferred = new Set([...interest.images, ...interest.videos].map(it => it.id));
+    for (const list of [newImages, newVideos]) {
+      const index = list.findIndex(it => preferred.has(it.id));
+      if (index > 0) list.unshift(...list.splice(index, 1));
+    }
+  }
+
   const anyMore = newImages.length > 0 || newVideos.length > 0;
 
   let pick = [];
   if (S.filter === 'image') {
-    pick = mixNewAndSeen(newImages, seenImages, BATCH, anyMore);
+    pick = mixNewAndSeen(newImages, seenImages, BATCH, newImages.length > 0);
     pick = capWithRelax(pick);
   } else if (S.filter === 'video') {
-    pick = mixNewAndSeen(newVideos, seenVideos, BATCH, anyMore);
+    pick = mixNewAndSeen(newVideos, seenVideos, BATCH, newVideos.length > 0);
     pick = capWithRelax(pick);
   } else {
     pick = mixNewAndSeen(
-      [...newImages, ...newVideos],
-      [...seenImages, ...seenVideos],
+      mixedBatch(newImages, newVideos, BATCH),
+      mixedBatch(seenImages, seenVideos, anyMore ? Math.ceil(BATCH * SEEN_RATIO) : BATCH),
       BATCH,
       anyMore
     );
     pick = capWithRelax(pick);
-    pick = interleaveByType(pick);
   }
 
   // ===== Global Screen Cap (طبقة أمان ثانية) =====
@@ -1421,6 +1464,7 @@ function renderBatch() {
     observeCard(card, item);    
   });
 
+  siteFeed.sync();
   updateStatus();
   return true;
 }
@@ -1445,14 +1489,14 @@ function mixNewAndSeen(newItems, seenItems, size, anyMore) {
   return [...newPick, ...seenPick];
 }
 
-function interleaveByType(items) {
-  const images = items.filter(it => it.type === 'image');
-  const videos = items.filter(it => it.type === 'video');
+function mixedBatch(images, videos, limit) {
+  const size = Math.min(limit, images.length + videos.length);
+  const videoCount = Math.min(videos.length, Math.max(Math.ceil(size / 2), size - images.length));
   const result = [];
-  const max = Math.max(images.length, videos.length);
-  for (let i = 0; i < max; i++) {
-    if (i < images.length) result.push(images[i]);
-    if (i < videos.length) result.push(videos[i]);
+  let v = 0, img = 0;
+  // Start with a video if possible and spread scarce videos across the batch.
+  for (let i = 0; i < size; i++) {
+    result.push(v * size < (i + 1) * videoCount ? videos[v++] : images[img++]);
   }
   return result;
 }
@@ -1465,7 +1509,7 @@ function forceRenderNext() {
   }
   // إذا لم يُضف شيئًا (الطوابير فارغة)، اجلب من المصادر
   if (added === 0) {
-    fetchOneNeeded().then((more) => {
+    fetchNextPages().then((more) => {
       if (more) renderBatch();
     });
   }
@@ -1614,8 +1658,8 @@ export function clearWebFeed() {
   }
   S.quotaRefreshPending = false;
   S.pools.clear();
-  S.rendered.clear();
-  gridEl.innerHTML = '';
+  S.interestVersion++;
+  resetCards();
   statusEl.textContent = '';
   statusEl.className = 'web-status';
   emptyEl.style.display = 'none';
@@ -1625,8 +1669,7 @@ export function removeFeedPool(query) {
   const q = String(query || '').trim();
   if (!q) return;
   S.pools.delete(q);
-  gridEl.innerHTML = '';
-  S.rendered.clear();
+  resetCards();
   scheduleFill();
 }
 

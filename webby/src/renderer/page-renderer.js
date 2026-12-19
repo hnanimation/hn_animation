@@ -894,7 +894,8 @@ body.has-bottom-bar {
   font: inherit;
 }
 .site-bottom-btn:hover { opacity: 1; background: var(--muted); }
-.site-bottom-btn.active { opacity: 1; color: var(--accent); }
+.site-bottom-btn.active, .site-bottom-btn:active { opacity: 1; color: #429bff; }
+.site-bottom-btn[data-action="web"] { opacity: 1; color: #f64358; }
 .site-bottom-icon svg { display: block; width: 23px; height: 23px; }
 .site-bottom-label {
   font-size: 11.5px;
@@ -1061,6 +1062,12 @@ dialog.wcm::backdrop {
   background: var(--bg);
   border: 1px solid var(--muted-border);
 }
+.wcm-close, .wdm-close {
+  color: #ff596c;
+  background: rgb(232 40 65 / 18%);
+  border: 1px solid rgb(255 74 96 / 45%);
+}
+.wcm-close:hover, .wdm-close:hover { background: rgb(232 40 65 / 32%); }
 .wcm-scroll {
   overflow: auto;
   padding: 56px 24px 24px;

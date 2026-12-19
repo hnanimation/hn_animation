@@ -121,13 +121,14 @@ export async function inspectSite(address, { signal, confirmWarning } = {}) {
 
 // Explicit discovery is distinct from the read-only home check. The
 // directory stores metadata, never the items or an implicit subscription.
-async function observeSite(address, method, { signal, confirmWarning, recheck }) {
+async function observeSite(address, method, { signal, confirmWarning, recheck, automatic }) {
   const { target, saved } = siteRequest(address);
   const url = target.url;
   const prior = await sourceRecord(url);
   const directDescriptor = target.directDescriptor ?? saved?.directDescriptor ?? prior?.directDescriptor ?? false;
   const started = Date.now();
-  const fromMap = !!(method || recheck) && prior?.via?.length === 1 && prior.via[0] === 'map';
+  if (automatic && !prior?.via?.includes('map')) throw new SourceError('removed', 'لم يعد المصدر ضمن الخريطة.');
+  const fromMap = automatic || (!!(method || recheck) && prior?.via?.length === 1 && prior.via[0] === 'map');
   const options = { signal, confirmWarning, directDescriptor: directDescriptor === true, fromMap };
   let result;
   try {
