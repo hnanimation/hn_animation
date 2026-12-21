@@ -68,7 +68,26 @@ export async function shellVersion(site, builder, assets, posts) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function buildSiteServiceWorker(pageFiles, version = Date.now()) {
+// Git may normalize CRLF on deployment. Hash the text the browser will read,
+// but keep the PNG bytes intact. The generated worker uses this same function.
+async function builderDigest(path, blob) {
+  const bytes = path.endsWith('.png') ? await blob.arrayBuffer()
+    : new TextEncoder().encode((await blob.text()).replace(/\r\n/g, '\n'));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function builderManifest(files) {
+  if (!globalThis.crypto?.subtle) return null;
+  const hashes = await Promise.all(WEBBY_FILES.map(path => {
+    const content = files.get(path);
+    return builderDigest(path, content instanceof Blob ? content : new Blob([content]));
+  }));
+  const version = await builderDigest('manifest', new Blob([JSON.stringify([WEBBY_FILES, hashes])]));
+  return { version, hashes };
+}
+
+export function buildSiteServiceWorker(pageFiles, version = Date.now(), manifest = null) {
   // pageFiles: ['index.html', 'about.html', ...]
   const precacheList = [
     './',
@@ -109,32 +128,95 @@ async function refreshDocuments() {
   await cache.put(CONFIG, latest);
 }
 
-// جهّز ملفات إعادة التصدير عند زيارة أداة البناء فقط.
-async function cacheBuilder() {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = new Set((await cache.keys()).map(req => req.url));
-  const missing = BUILDER_FILES.map(path => new URL(path, BUILDER).href)
-    .filter(url => !cached.has(url));
-  if (missing.length) await cache.addAll(missing);
+// Keep each editor release separate from public documents and other sites.
+const EDITOR_PREFIX = 'webby-editor:' + self.registration.scope + ':';
+const EDITOR_CACHE = EDITOR_PREFIX + '${manifest?.version || version}';
+const EDITOR_RELEASE = '${BUILDER_RELEASE}';
+const EDITOR_HASHES = ${JSON.stringify(manifest?.hashes || [])};
+const EDITOR_URLS = new Map(BUILDER_FILES.map((path, i) => [new URL(path, BUILDER).href, i]));
+${builderDigest.toString()}
+
+async function fetchEditorFile(url, index) {
+  const path = BUILDER_FILES[index];
+  const hash = EDITOR_HASHES[index];
+  const source = new URL(url);
+  source.searchParams.set('webby', hash || '${version}');
+  const response = await fetch(source, { cache: 'reload', redirect: 'error' });
+  const valid = response.status === 200 && response.type === 'basic';
+  if (!valid || (hash && await builderDigest(path, await response.clone().blob()) !== hash) ||
+      (!hash && path === 'src/core/schema.js' &&
+        !(await response.clone().text()).includes("BUILDER_RELEASE = '" + EDITOR_RELEASE + "'"))) {
+    throw new Error('Incomplete Webby release: ' + path);
+  }
+  return response;
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
-  );
+// Only verified files enter this cache. Write the entry last. An interrupted
+// install can reuse its verified downloads without replacing the active worker.
+async function prepareEditor() {
+  const cache = await caches.open(EDITOR_CACHE);
+  const cached = new Set((await cache.keys()).map(request => request.url));
+  const missing = [...EDITOR_URLS.keys()].filter(url => url !== BUILDER.href && !cached.has(url));
+  const save = async url => cache.put(url, await fetchEditorFile(url, EDITOR_URLS.get(url)));
+  for (let i = 0; i < missing.length; i += 8) {
+    await Promise.all(missing.slice(i, i + 8).map(save));
+  }
+  if (!cached.has(BUILDER.href)) await save(BUILDER.href);
+}
+
+let preparing;
+function cacheBuilder() {
+  if (!preparing) preparing = prepareEditor().finally(() => { preparing = null; });
+  return preparing;
+}
+
+async function usedEditor() {
+  // Older releases stored the editor inside the public site cache.
+  for (const key of await caches.keys()) {
+    if (!key.startsWith(CACHE_PREFIX) && !key.startsWith(EDITOR_PREFIX)) continue;
+    const cache = await caches.open(key);
+    if (await cache.match(BUILDER.href, { ignoreSearch: true })) return true;
+  }
+  return false;
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(PRECACHE.map(path => new Request(path, { cache: 'reload' })));
+    if (await usedEditor()) await cacheBuilder();
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const obsolete = keys.filter(key =>
+      (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) ||
+      (key.startsWith(EDITOR_PREFIX) && key !== EDITOR_CACHE));
+    await Promise.all(obsolete.map(key => caches.delete(key)));
+    await self.clients.claim();
+    // Never navigate an existing client. It may contain unsaved edits.
+    for (const client of await self.clients.matchAll({ type: 'window' })) {
+      const page = new URL(client.url);
+      if (page.pathname === BUILDER.pathname || page.pathname === new URL('./', BUILDER).pathname) {
+        client.postMessage({ type: 'webby-editor-ready', release: EDITOR_RELEASE });
+      }
+    }
+  })());
 });
+
+async function readEditor(url, entry) {
+  if (entry) await cacheBuilder();
+  const cache = await caches.open(EDITOR_CACHE);
+  const saved = await cache.match(url);
+  if (saved) return saved;
+  // A public page can import a shared module without opening the editor.
+  const response = await fetchEditorFile(url, EDITOR_URLS.get(url));
+  await cache.put(url, response.clone()).catch(() => {});
+  return response;
+}
 
 // Recheck published pages and the feed on each visit. A server-side deletion
 // is authoritative. Only a network failure falls back to the last public copy.
@@ -178,12 +260,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const builderEntry = event.request.mode === 'navigate' && url.pathname === BUILDER.pathname;
-  if (builderEntry) {
-    event.waitUntil(cacheBuilder().catch(err => console.warn('[Webby Lite] offline cache:', err)));
+  const key = url.origin + url.pathname;
+  const editorURL = key === new URL('./', BUILDER).href ? BUILDER.href : key;
+  if (EDITOR_URLS.has(editorURL)) {
+    const entry = editorURL === BUILDER.href;
+    const result = readEditor(editorURL, entry);
+    if (entry && event.request.mode === 'navigate') {
+      event.respondWith(result.catch(() => new Response(
+        '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>Webby</title><h1>لم يكتمل تنزيل المحرّر</h1>' +
+        '<p>تحقّق من الاتصال والمساحة المتاحة، ثم أعد المحاولة.</p>' +
+        '<a href="">إعادة المحاولة</a> · <a href="../">العودة إلى الموقع</a></html>',
+        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+      )));
+    } else {
+      event.respondWith(result);
+    }
+    return;
   }
   event.respondWith(
-    caches.open(CACHE_NAME).then(cache => cache.match(builderEntry ? BUILDER.href : event.request)).then((cached) => {
+    caches.open(CACHE_NAME).then(cache => cache.match(event.request)).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((res) => {
         if (res.ok && res.type === 'basic') {
@@ -365,6 +462,8 @@ export const WEBBY_FILES = [
  * يجلب ملفات Webby من نفس الدومين ويُعيد Map<path, text|blob>.
  */
 export async function fetchWebbyFiles(onProgress) {
+  const worker = globalThis.navigator?.serviceWorker;
+  const controller = worker?.controller;
   const files = new Map();
   const missing = [];
   const total = WEBBY_FILES.length;
@@ -397,6 +496,11 @@ export async function fetchWebbyFiles(onProgress) {
   }
   if (missing.length) {
     throw new Error(`لم يكتمل تصدير Webby Lite. تعذّر تحميل ${missing.length} ملف، منها ${missing.slice(0, 3).join('، ')}.`);
+  }
+  // A tab opened before activation must not publish a mix of two releases.
+  const release = files.get('src/core/schema.js').match(/\bBUILDER_RELEASE\s*=\s*['"]([\d.]+)['"]/);
+  if (release?.[1] !== BUILDER_RELEASE || worker?.controller !== controller) {
+    throw new Error('تغيّر إصدار Webby. احفظ تعديلاتك محليًا وأعد فتح الأداة قبل تجهيز نسخة النشر.');
   }
   return files;
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "builder_release": "6.3.35",
-  "site_revision": 2,
+  "builder_release": "6.3.36",
+  "site_revision": 3,
   "generated_assets": [
     "assets/logo.webp",
     "assets/banner.webp",
@@ -58,5 +58,5 @@
     "apis": [],
     "rss": []
   },
-  "generated_at": "2026-12-21T13:46:50.428Z"
+  "generated_at": "2026-12-21T15:22:37.939Z"
 }

@@ -14,6 +14,7 @@ import { publicationBase } from '../renderer/page-renderer.js';
 import {
   buildSiteManifest,
   buildSiteServiceWorker,
+  builderManifest,
   shellVersion,
   buildWebbyConfig,
   fetchWebbyFiles,
@@ -291,8 +292,14 @@ async function buildPublication(project, onProgress, destination) {
     notify('جاري تجهيز Webby Lite...', current, count);
   });
 
-  const version = await shellVersion(site, webbyFiles, generatedAssets, feed.items);
-  root.file('service-worker.js', buildSiteServiceWorker(pageFiles, version));
+  // Mark only exported copies. Re-exporting one keeps the same marker.
+  const entry = stripLiveServerInjection(webbyFiles.get('index.html'));
+  webbyFiles.set('index.html', entry.replace('<head>', '<head data-webby-site>'));
+  const [version, editor] = await Promise.all([
+    shellVersion(site, webbyFiles, generatedAssets, feed.items),
+    builderManifest(webbyFiles)
+  ]);
+  root.file('service-worker.js', buildSiteServiceWorker(pageFiles, version, editor));
 
   const webbyFolder = root.folder('webby');
   for (const [path, content] of webbyFiles) {
@@ -300,7 +307,7 @@ async function buildPublication(project, onProgress, destination) {
       assets.file(path.split('/').pop(), content);
       webbyFolder.file(path, content);
     } else {
-      webbyFolder.file(path, path.endsWith('.html') ? stripLiveServerInjection(content) : content);
+      webbyFolder.file(path, content);
     }
   }
 

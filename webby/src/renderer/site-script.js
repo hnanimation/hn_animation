@@ -656,7 +656,7 @@ export const SITE_SCRIPT = `(function(){
   /* ===== PWA Install ===== */
   if ('serviceWorker' in navigator && !isWebbyApp && !isInIframe && document.querySelector('link[rel="manifest"]')) {
     window.addEventListener('load', function(){
-      navigator.serviceWorker.register('service-worker.js').catch(function(){});
+      navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).catch(function(){});
     });
   }
 

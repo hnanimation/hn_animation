@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head>
+<head data-webby-site>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#4f9dff" />
@@ -16,7 +16,28 @@
   <div id="app"></div>
 
   <script src="public/assets/jszip.min.js"></script>
-  <script type="module" src="src/main.js"></script>
+  <script type="module">
+    // A direct visit to the exported editor may have no site controller yet.
+    // A newly activated worker must serve the whole page, including CSS/JSZip.
+    async function checkSiteWorker() {
+      if (!document.head.hasAttribute('data-webby-site') || window !== window.top ||
+          !/\/webby\/(index\.html)?$/.test(location.pathname) || !('serviceWorker' in navigator)) return false;
+      const sw = navigator.serviceWorker;
+      const before = sw.controller;
+      const url = new URL('../service-worker.js', location.href);
+      const changed = new Promise(resolve => sw.addEventListener('controllerchange', resolve, { once: true }));
+      const check = async () => {
+        const reg = await sw.register(url, { updateViaCache: 'none' });
+        if (before && !reg.installing && !reg.waiting) await reg.update();
+        if (!before || reg.installing || reg.waiting) await changed;
+      };
+      // Offline startup and slow hosting must never block editing indefinitely.
+      await Promise.race([check().catch(() => {}), new Promise(resolve => setTimeout(resolve, 4000))]);
+      return sw.controller !== before && sw.controller?.scriptURL === url.href;
+    }
+    if (await checkSiteWorker()) location.reload();
+    else await import('./src/main.js');
+  </script>
 
 </body>
 </html>
