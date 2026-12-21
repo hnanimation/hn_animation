@@ -19,8 +19,8 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
   const pageSize = 3;
   const recent = new Map();
   const here = publicAddress(readerHome?.here);
-  const back = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
-    ? history.state : null;
+  const back = readerHome?.resumeFeed || (performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
+    ? history.state : null);
   let restore = back?.webbyFeedTop;
   let page = back?.webbyFeedPage || 0;
   let priority = new Set(back?.webbyFeedPriority);
@@ -86,9 +86,12 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
             event.altKey || event.shiftKey) return;
         const url = new URL(location.href);
         url.searchParams.set('view', 'web');
-        history.replaceState({ ...history.state, webbyFeedTop: grid.scrollTop,
-          webbyFeedPage: page, webbyFeedPriority: [...priority] }, '', url);
-        if (nav?.enabled === true && nav.home_fragment === true) readerHome?.carry(link);
+        const position = { webbyFeedTop: grid.scrollTop, webbyFeedFilter: filter(),
+          webbyFeedPage: page, webbyFeedPriority: [...priority] };
+        history.replaceState({ ...history.state, ...position }, '', url);
+        if (nav?.enabled === true && nav.home_fragment === true) {
+          readerHome?.carry(link, nav.site_filters === true ? position : null);
+        }
       });
       return card;
     });

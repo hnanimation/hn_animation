@@ -169,7 +169,7 @@ function renderItems(items, resolveMedia, options = {}) {
           data-title="${escapeHtml(item.title || '')}"
           data-description="${escapeHtml(item.description || '')}"
           data-tags="${escapeHtml(tags.join(','))}"
-          data-date="${escapeHtml(dateStr)}"
+          data-date="${escapeHtml(dateStr)}" data-post-time="${Date.parse(item.date) || 0}"
           data-creator-id="${escapeHtml(creatorId)}"
           data-author="${escapeHtml(author.name)}"
           data-author-image="${escapeHtml(authorImageSrc)}">

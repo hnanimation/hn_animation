@@ -55,7 +55,69 @@ export const SITE_SCRIPT = `(function(){
       };
     }
 
+    const published = !!document.querySelector('link[rel="wddp"]') && /^https?:$/.test(location.protocol);
+    const params = new URLSearchParams(location.search);
+    const allLink = document.querySelector('.site-all-posts');
+    const filtering = published && allLink && (location.pathname.endsWith('/') || location.pathname.endsWith('/index.html')) &&
+      (params.get('posts') === 'all' || params.has('publisher') || params.has('publisherOf'));
     const posts = cards.map(readCard);
+
+    // The public index contains the remaining sections as inert templates.
+    // Move only matching cards into the site's own layout, never into discovery.
+    if (filtering) {
+      const language = document.documentElement.lang;
+      const [authorLabel, missing] = ({
+        ar: ['الناشر', 'لم يعد هذا الناشر متاحًا.'],
+        en: ['Publisher', 'This publisher is unavailable.'],
+        fr: ['Auteur', 'Cet auteur est indisponible.'],
+        es: ['Autor', 'Este autor no está disponible.']
+      })[language] || ['الناشر', 'لم يعد هذا الناشر متاحًا.'];
+      const authors = new Map();
+      for (const { info } of posts) {
+        if (info.creatorId && info.author) authors.set(info.creatorId, info.author);
+      }
+      const requested = params.has('publisher') || params.has('publisherOf');
+      const by = params.has('publisher') ? params.get('publisher')
+        : posts.find(item => item.info.postId === params.get('publisherOf'))?.info.creatorId;
+      const missingAuthor = requested && !authors.has(by);
+      const matches = posts.filter(({ info }) => !requested || (!missingAuthor && info.creatorId === by));
+      matches.sort((a, b) => Number(b.info.postTime) - Number(a.info.postTime));
+      const nav = document.querySelector('.site-nav');
+      const current = nav.querySelector('[aria-current="page"]');
+      current?.classList.remove('active');
+      current?.removeAttribute('aria-current');
+      allLink.classList.add('active');
+      allLink.setAttribute('aria-current', 'page');
+      const row = document.createElement('div');
+      row.className = 'site-post-filter';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', authorLabel);
+      select.append(new Option(allLink.textContent, ''));
+      for (const [id, name] of authors) select.append(new Option(authorLabel + ' · ' + name, id));
+      if (missingAuthor) {
+        const unavailable = new Option(missing, 'unavailable');
+        unavailable.disabled = true;
+        select.append(unavailable);
+      }
+      const selection = missingAuthor ? 'unavailable' : by || '';
+      select.value = selection;
+      select.onchange = () => {
+        location.assign(select.value ? './?publisher=' + encodeURIComponent(select.value) : allLink.href);
+      };
+      // Browsers can restore the control's last change when navigating back.
+      window.addEventListener('pageshow', () => {
+        select.value = selection;
+      });
+      const count = document.createElement('output');
+      count.dir = missingAuthor ? 'auto' : 'ltr';
+      count.textContent = missingAuthor ? missing : matches.length + ' / ' + posts.length;
+      row.append(select, count);
+      nav.after(row);
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+      for (const item of matches) grid.append(item.card);
+      document.querySelector('main').replaceChildren(grid);
+    }
     for (const item of posts) {
       const image = item.card.querySelector('.card-image[data-original]');
       if (image) {
@@ -81,8 +143,6 @@ export const SITE_SCRIPT = `(function(){
     }
     const byCard = new Map(posts.map(item => [item.card, item]));
 
-    // Exported pages only. Inline files and builder previews do not have a hosted reader.
-    const published = !!document.querySelector('link[rel="wddp"]') && /^https?:$/.test(location.protocol);
     const siteName = document.querySelector('.site-name')?.textContent.trim() || location.hostname;
     const siteLogo = document.querySelector('.site-logo');
 
@@ -97,17 +157,17 @@ export const SITE_SCRIPT = `(function(){
 
     function publisherLink(item) {
       const link = document.createElement('a');
-      const dest = new URL('webby/index.html?view=web', location.href);
+      const dest = new URL('./', location.href);
       if (item.info.creatorId) dest.searchParams.set('publisher', item.info.creatorId);
       else dest.searchParams.set('publisherOf', item.info.postId);
       link.href = dest.href;
-      if (window.frameElement?.id === 'current-site-frame') link.target = '_top';
       link.className = 'card-author';
       link.title = 'منشورات ' + item.info.author;
       link.setAttribute('aria-label', link.title);
       return link;
     }
 
+    let siteIdentity;
     if (published) {
       const brand = document.querySelector('.site-brand-row');
       if (brand) {
@@ -121,6 +181,7 @@ export const SITE_SCRIPT = `(function(){
       name.replaceWith(home);
       if (siteLogo) home.append(siteLogo.cloneNode(true));
       home.append(name);
+      siteIdentity = home.cloneNode(true);
 
       for (const item of posts) {
         const author = item.card.querySelector('.card-author');
@@ -395,9 +456,14 @@ export const SITE_SCRIPT = `(function(){
       // A single history entry for the viewer. Suggestions have their own back button.
       if (!fromAddress && hosted) {
         const target = new URL(item.info.postLink, pageUrl);
+        // Keep a local filter through reload and Back. Share always uses the canonical post link.
+        if (filtering) {
+          target.pathname = pageUrl.pathname;
+          target.search = pageUrl.search;
+        }
         if (active) history.replaceState(history.state, '', target);
         else {
-          history.pushState(history.state, '', target);
+          history.pushState({ ...history.state, webbyLocalPost: true }, '', target);
           pushed = true;
         }
       }
@@ -407,6 +473,12 @@ export const SITE_SCRIPT = `(function(){
       section.textContent = info.section;
       title.textContent = info.title || info.description.slice(0, 96) || cardDialog.dataset.defaultTitle;
       meta.replaceChildren();
+      if (siteIdentity) meta.append(siteIdentity);
+      if (published && document.documentElement.lang === 'ar') {
+        close.title = history.state?.webbyListEntry ? 'العودة إلى القائمة السابقة' :
+          filtering ? 'العودة إلى المنشورات' : 'العودة إلى صفحة الموقع';
+        close.setAttribute('aria-label', close.title);
+      }
       tags.replaceChildren();
       item.card.querySelectorAll('.card-meta > *').forEach(node => meta.appendChild(node.cloneNode(true)));
       item.card.querySelectorAll('.card-tags > *').forEach(node => tags.appendChild(node.cloneNode(true)));
@@ -433,7 +505,7 @@ export const SITE_SCRIPT = `(function(){
       if (!active) return;
       resetSharing();
       if (hosted && location.hash === '#post-' + encodeURIComponent(active.info.postId)) {
-        if (pushed || history.state?.webbyListEntry) history.back();
+        if (pushed || history.state?.webbyLocalPost || history.state?.webbyListEntry) history.back();
         else history.replaceState(history.state, '', pageUrl);
       }
       pushed = false;
@@ -485,6 +557,14 @@ export const SITE_SCRIPT = `(function(){
     });
     back.addEventListener('click', () => {
       if (previous.length) displayPost(previous.pop());
+    });
+    cardDialog.addEventListener('click', event => {
+      const link = event.target.closest('a.card-author, a.site-home-link');
+      if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (link.href === pageUrl.href && !history.state?.webbyListEntry) {
+        event.preventDefault();
+        closePost();
+      }
     });
     close.addEventListener('click', closePost);
     cardDialog.addEventListener('close', () => {

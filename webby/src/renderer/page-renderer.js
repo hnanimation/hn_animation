@@ -51,7 +51,7 @@ function headerLabels(lang) {
   return Object.hasOwn(labels, lang) ? labels[lang] : labels.ar;
 }
 
-function buildNav(project, currentFilename) {
+function buildNav(project, currentFilename, hosted) {
   const visible = getVisibleSections(project);
   const items = visible.map((s, i) => {
     const fname = getPageFilename(s, project.sections);
@@ -63,6 +63,10 @@ function buildNav(project, currentFilename) {
     )}</a>`;
   });
 
+  if (hosted && visible.some(s => s.content?.items?.length)) {
+    const all = { ar: 'كل المنشورات', en: 'All posts', fr: 'Toutes les publications', es: 'Publicaciones' };
+    items.splice(1, 0, `<a class="site-all-posts" href="./?posts=all">${all[project.meta.language] || all.ar}</a>`);
+  }
   const [, search, close, empty] = headerLabels(project.meta.language);
   return `
     <div class="site-nav-list">${items.join('')}</div>
@@ -231,10 +235,13 @@ function buildSiteHeader(project, resolveMedia, options = {}) {
 /* ============ Modal ============ */
 
 // Only visible items are sent to the viewer. A single-file export stays on its own page.
-function relatedCards(project, current, options) {
+function relatedCards(project, current, options, index = false) {
   const count = current.content?.items?.length || 0;
-  if ((options.inlineCss && !options.preview) || !count || count > 12) return '';
-  let remaining = 13 - count;
+  // Only the public index doubles as the all-posts view. Reuse its first
+  // section and the inert suggestion template without duplicating media.
+  const all = index && !options.inlineCss;
+  if (!all && ((options.inlineCss && !options.preview) || !count || count > 12)) return '';
+  let remaining = all ? Infinity : 13 - count;
   const extra = [];
   for (const section of getVisibleSections(project)) {
     if (section.id === current.id || !section.content?.items?.length) continue;
@@ -287,7 +294,11 @@ function buildModals(meta) {
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/></svg>
       <span>${copy}</span>
     </button>
-    <button class="wcm-close" type="button" aria-label="${close}" title="${close}" autofocus>${closeIcon}</button>
+    <button class="wcm-close" type="button" aria-label="${close}" title="${close}" autofocus>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 15 9 9M9 15V9h6"/>
+      </svg>
+    </button>
   </div>
   <div id="wcm-link-panel" hidden>
     <label for="wcm-link">${link}</label>
@@ -373,7 +384,7 @@ ${cssTag}
   ${buildSiteHeader(project, resolveMedia, { logoUrl, bannerUrl })}
 </header>
 <nav class="site-nav">
-  ${buildNav(project, currentFilename)}
+  ${buildNav(project, currentFilename, !inlineCss)}
 </nav>
 <main>
 ${mainContent}
@@ -430,7 +441,7 @@ export function renderIndexPage(project, options = {}) {
     mainContent: renderSection(first, {
       ...options,
       postPage: options.inlineCss && !options.preview ? '' : getPageFilename(first, project.sections)
-    }) + relatedCards(project, first, options),
+    }) + relatedCards(project, first, options, true),
     inlineCss: options.inlineCss,
     cssPath: options.cssPath,
     resolveMedia: options.resolveMedia,
@@ -643,6 +654,24 @@ body {
   outline-color: var(--accent);
 }
 .site-nav [hidden], .card[hidden] { display: none; }
+.site-post-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px clamp(10px, 3vw, 22px); margin: 0 auto; max-width: 1100px;
+  border-block-end: 1px solid var(--muted-border);
+}
+.site-post-filter select {
+  min-width: 0; max-width: 72%; padding: 8px 12px; font: inherit;
+  color: var(--text); background: var(--bg); border: 1px solid var(--author); border-radius: 12px;
+}
+.site-post-filter output { font-size: .9rem; opacity: .82; }
+.site-post-filter + main { padding-top: 12px; }
+.wcm-meta a.site-home-link {
+  display: inline-flex; align-items: center; gap: 7px; font-weight: 650;
+  max-width: 100%; overflow-wrap: anywhere; min-height: 40px;
+}
+.wcm-meta .site-logo {
+  position: static; width: 32px; height: 32px; border-width: 1px; flex: none; font-size: 14px;
+}
 .section-no-results {
   flex: 0 0 100%;
   padding: 24px 12px;
@@ -963,6 +992,21 @@ dialog.wcm::backdrop {
   align-items: center;
   gap: 12px;
 }
+.wcm-toolbar .wb-home-back {
+  flex: none; width: 42px; height: 42px; display: grid; place-items: center;
+  border-radius: 50%; background: #b71d37; color: #fff; text-decoration: none;
+}
+.wcm-toolbar .wb-home-back:focus-visible, .wcm-toolbar .wb-home-back + .wcm-close:focus-visible {
+  outline: 2px solid currentColor; outline-offset: -3px;
+}
+.wcm-toolbar .wb-home-back:hover { background: #db193f; }
+.wcm-toolbar .wb-home-back + .wcm-close { color: #e87b25; background: #e87b251c; }
+.wcm-return-hint {
+  display: flex; flex: none; align-items: center; gap: 6px; justify-content: center;
+  font: 13px/1.5 system-ui,sans-serif; background: var(--muted); padding: 5px 12px;
+}
+.wcm-return-hint span { flex: none; }
+.wcm-return-hint bdi { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 700; }
 .wcm-toolbar {
   padding: max(8px, env(safe-area-inset-top)) var(--inset) 8px;
   padding-left: max(var(--inset), env(safe-area-inset-left));
@@ -1284,6 +1328,8 @@ dialog.wcm::backdrop {
 }
 @media (max-width: 650px) {
   .wcm-toolbar { gap: 6px; }
+  .wcm-toolbar:has(.wb-home-back) { gap: 3px; padding-inline: 6px; }
+  .wcm-toolbar:has(.wb-home-back) .wcm-location { overflow: hidden; }
   .wcm-toolbar .wcm-action { width: 42px; height: 42px; padding: 0; }
   .wcm-action span, #wcm-link-panel label { display: none; }
 }

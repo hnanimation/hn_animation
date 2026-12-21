@@ -28,6 +28,7 @@ import bluesky from '../connectors/bluesky.js';
 import { openWebSettings } from './web-settings.js';
 import { initWebbySites } from './webby-sites.js';
 import { initSiteFeed } from './site-feed.js';
+import { readerHome } from '../../core/site-home.js';
 import { initSourceFilter } from './source-filter.js';
 import { runPipeline } from '../pipeline/pipeline.js';
 import { parseQuery } from '../query/parser.js';
@@ -125,8 +126,11 @@ export function initWebView(el) {
   emptyEl = el.querySelector('#web-empty');
 
   sites = initWebbySites(el, showWebView);
+  const previousFeed = readerHome?.resumeFeed || (performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state);
+  if (['image', 'video'].includes(previousFeed?.webbyFeedFilter)) S.filter = previousFeed.webbyFeedFilter;
   siteFeed = initSiteFeed(el, gridEl, () => S.filter, updateStatus);
   el.querySelectorAll('.web-filter-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.filter === S.filter);
     b.append(b.getAttribute('aria-label'));
     b.setAttribute('aria-pressed', String(b.dataset.filter === S.filter));
     b.addEventListener('click', () => {

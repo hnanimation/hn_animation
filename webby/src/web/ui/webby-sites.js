@@ -1,9 +1,8 @@
-import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite, publicationAddress, siteName } from '../core/webby-sites.js';
+import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite, publicationAddress } from '../core/webby-sites.js';
 import { listSources, sourceRecord, enableSource, forgetSource } from '../core/source-directory.js';
 import { getUserData } from '../../core/user-data.js';
 import { scopedUrl } from '../safety/local-checks.js';
 import { readerHome } from '../../core/site-home.js';
-import { readWddpSite, readWddpFeed } from '../../core/wddp-reader.js';
 import { isGuest, requestAtHome } from '../../core/library.js';
 import { addPostActions } from './save-actions.js';
 import { previewLookup } from '../core/post-index.js';
@@ -115,7 +114,7 @@ export function identityLinks(site, post, name, { offline = false } = {}) {
   }
   add('site', site, name || site.hostname, 'الصفحة الرئيسية', post.site_logo);
   if (post.creator?.trim()) {
-    const dest = new URL('webby/index.html?view=web', site);
+    const dest = new URL(site);
     if (typeof post.creator_id === 'string' && /^[\w-]{1,128}$/.test(post.creator_id)) {
       dest.searchParams.set('publisher', post.creator_id);
     } else dest.searchParams.set('publisherOf', post.id);
@@ -261,14 +260,7 @@ export function initWebbySites(root, resumeFeed) {
   // Keep the source in this history entry only, never in a shared link.
   let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
     ? history.state?.webbySites : null;
-  // Resolve a public author only against the containing site. Do not put the
-  // visitor's own site into the discovery directory or create a subscription.
-  const params = new URLSearchParams(location.search);
-  const by = params.get('publisher'), byPost = params.get('publisherOf');
-  if (!returning && readerHome && params.get('view') === 'web' && (by || byPost)) {
-    returning = { address: readerHome.here, method: 'publisher', by, byPost };
-  }
-  if (returning && (['catalog','feed','publisher'].includes(returning.method) ||
+  if (returning && (['catalog','feed'].includes(returning.method) ||
       (!isGuest(readerHome) && savedSites().some(site => site.url === returning.address)))) {
     if (!returning.method) selected = returning.address;
     panel.hidden = false;
@@ -326,16 +318,8 @@ export function initWebbySites(root, resumeFeed) {
       options.push(new Option(label + (n > 1 ? ' · ' + n : '') + ' (' + group.ids.length + ')', group.key));
     }
     publisher.replaceChildren(...options);
-    publisher.hidden = groups.length < 2 && current.previewMethod !== 'publisher';
-    if (current.previewMethod === 'publisher') {
-      const requested = saved?.publisher ?? (saved?.by ? 'id:' + saved.by : lookup.posts.get(saved?.byPost)?.publisher);
-      if (requested !== '' && (!requested || requested === 'unknown' || !lookup.publishers.has(requested))) {
-        clearPosts();
-        status.textContent = 'لم يعد هذا الناشر متاحًا في فهرس الموقع.';
-        return;
-      }
-      publisher.value = requested;
-    } else if (!publisher.hidden && lookup.publishers.has(saved?.publisher)) publisher.value = saved.publisher;
+    publisher.hidden = groups.length < 2;
+    if (!publisher.hidden && lookup.publishers.has(saved?.publisher)) publisher.value = saved.publisher;
     filterPosts(saved);
   }
 
@@ -358,21 +342,7 @@ export function initWebbySites(root, resumeFeed) {
     if (same) grid.scrollTop = saved.top;
   }
 
-  publisher.onchange = () => {
-    if (current?.previewMethod === 'publisher') {
-      const url = new URL(location.href);
-      url.searchParams.delete('publisher');
-      url.searchParams.delete('publisherOf');
-      // Keep the visible filter on reload without exposing a display name in the URL.
-      if (publisher.value.startsWith('id:')) url.searchParams.set('publisher', publisher.value.slice(3));
-      else if (publisher.value) {
-        const group = current.lookup.publishers.get(publisher.value);
-        if (group?.ids.length) url.searchParams.set('publisherOf', group.ids[0]);
-      }
-      history.replaceState(history.state, '', url);
-    }
-    filterPosts();
-  };
+  publisher.onchange = () => filterPosts();
   changes.onchange = () => showPage(0);
 
   function showPage(number) {
@@ -385,10 +355,6 @@ export function initWebbySites(root, resumeFeed) {
       (!publisher.value || lookup.posts.get(item.id)?.publisher === publisher.value) &&
       (!matching || matching.has(item.id)));
     const details = [];
-    if (current.previewMethod === 'publisher') {
-      const group = lookup.publishers.get(publisher.value);
-      status.textContent = group?.name ? 'منشورات ' + group.name + ' · ' + name : 'منشورات ' + name;
-    }
     if (publisher.value || matching) details.push('المعروض ' + items.length + ' من ' + current.items.length);
     const counts = [];
     if (lookup.added.size) counts.push('جديدة ' + lookup.added.size);
@@ -606,19 +572,8 @@ export function initWebbySites(root, resumeFeed) {
         note.hidden = !note.textContent;
         return;
       }
-      let data;
-      if (method === 'publisher') {
-        const here = readerHome.here;
-        try { data = await readWddpSite(here, null, options); }
-        catch (error) {
-          if (error.code !== 'catalog_unavailable') throw error;
-          data = await readWddpFeed(here, options);
-        }
-        data.name = siteName(data.manifest, here);
-      } else {
-        data = method ? await readDiscoveredSite(address, method, options) :
-          await syncSite(address, { ...options, adding: isNew });
-      }
+      const data = method ? await readDiscoveredSite(address, method, options) :
+        await syncSite(address, { ...options, adding: isNew });
       if (signal.aborted) return;
       const url = data.address;
       if (method) data.previewMethod = method;
@@ -672,17 +627,8 @@ export function initWebbySites(root, resumeFeed) {
     returning = null;
   }
 
-  function leavePublisher() {
-    const url = new URL(location.href);
-    if (!url.searchParams.has('publisher') && !url.searchParams.has('publisherOf')) return;
-    url.searchParams.delete('publisher');
-    url.searchParams.delete('publisherOf');
-    history.replaceState(history.state, '', url);
-  }
-
   function hide() {
     if (panel.hidden) return;
-    leavePublisher();
     finish();
     clearPosts();
     panel.hidden = true;
@@ -695,7 +641,7 @@ export function initWebbySites(root, resumeFeed) {
     else { hide(); resumeFeed(); }
   };
   button('new').onclick = () => show(true);
-  button('back').onclick = () => { leavePublisher(); show(); };
+  button('back').onclick = () => show();
   button('map').onclick = () => load(readerHome.here, false, null, 'map');
   button('announcements').onclick = () => load(null, false, null, 'announcements');
   button('branch').onclick = () => load(sources.value, false, null, 'map');

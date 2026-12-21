@@ -197,6 +197,24 @@ body {
   outline-color: var(--accent);
 }
 .site-nav [hidden], .card[hidden] { display: none; }
+.site-post-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px clamp(10px, 3vw, 22px); margin: 0 auto; max-width: 1100px;
+  border-block-end: 1px solid var(--muted-border);
+}
+.site-post-filter select {
+  min-width: 0; max-width: 72%; padding: 8px 12px; font: inherit;
+  color: var(--text); background: var(--bg); border: 1px solid var(--author); border-radius: 12px;
+}
+.site-post-filter output { font-size: .9rem; opacity: .82; }
+.site-post-filter + main { padding-top: 12px; }
+.wcm-meta a.site-home-link {
+  display: inline-flex; align-items: center; gap: 7px; font-weight: 650;
+  max-width: 100%; overflow-wrap: anywhere; min-height: 40px;
+}
+.wcm-meta .site-logo {
+  position: static; width: 32px; height: 32px; border-width: 1px; flex: none; font-size: 14px;
+}
 .section-no-results {
   flex: 0 0 100%;
   padding: 24px 12px;
@@ -517,6 +535,21 @@ dialog.wcm::backdrop {
   align-items: center;
   gap: 12px;
 }
+.wcm-toolbar .wb-home-back {
+  flex: none; width: 42px; height: 42px; display: grid; place-items: center;
+  border-radius: 50%; background: #b71d37; color: #fff; text-decoration: none;
+}
+.wcm-toolbar .wb-home-back:focus-visible, .wcm-toolbar .wb-home-back + .wcm-close:focus-visible {
+  outline: 2px solid currentColor; outline-offset: -3px;
+}
+.wcm-toolbar .wb-home-back:hover { background: #db193f; }
+.wcm-toolbar .wb-home-back + .wcm-close { color: #e87b25; background: #e87b251c; }
+.wcm-return-hint {
+  display: flex; flex: none; align-items: center; gap: 6px; justify-content: center;
+  font: 13px/1.5 system-ui,sans-serif; background: var(--muted); padding: 5px 12px;
+}
+.wcm-return-hint span { flex: none; }
+.wcm-return-hint bdi { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 700; }
 .wcm-toolbar {
   padding: max(8px, env(safe-area-inset-top)) var(--inset) 8px;
   padding-left: max(var(--inset), env(safe-area-inset-left));
@@ -838,6 +871,8 @@ dialog.wcm::backdrop {
 }
 @media (max-width: 650px) {
   .wcm-toolbar { gap: 6px; }
+  .wcm-toolbar:has(.wb-home-back) { gap: 3px; padding-inline: 6px; }
+  .wcm-toolbar:has(.wb-home-back) .wcm-location { overflow: hidden; }
   .wcm-toolbar .wcm-action { width: 42px; height: 42px; padding: 0; }
   .wcm-action span, #wcm-link-panel label { display: none; }
 }

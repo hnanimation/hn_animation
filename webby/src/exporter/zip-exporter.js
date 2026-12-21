@@ -10,6 +10,7 @@ import {
 import { downloadBlob } from './html-exporter.js';
 import { buildFeed } from '../core/feed.js';
 import { preparePublication, publicCreatorIds } from './wddp-exporter.js';
+import { escapeHtml } from '../renderer/section-renderer.js';
 import { publicationBase } from '../renderer/page-renderer.js';
 import {
   buildSiteManifest,
@@ -295,7 +296,8 @@ async function buildPublication(project, onProgress, destination) {
 
   // Mark only exported copies. Re-exporting one keeps the same marker.
   const entry = stripLiveServerInjection(webbyFiles.get('index.html'));
-  webbyFiles.set('index.html', entry.replace('<head>', '<head data-webby-site>'));
+  const siteHead = '<head data-webby-site data-webby-name="' + escapeHtml(project.meta?.name || '') + '">';
+  webbyFiles.set('index.html', entry.replace(/<head(?: data-webby-site(?: data-webby-name="[^"]*")?)?>/, () => siteHead));
   const [version, editor] = await Promise.all([
     shellVersion(site, webbyFiles, generatedAssets, feed.items),
     builderManifest(webbyFiles)

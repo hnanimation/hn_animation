@@ -21,7 +21,7 @@
 
   // A fragment is a temporary return address, not proof of identity. Strip it
   // before the post viewer reads the hash or constructs a share link.
-  const incoming = location.hash.match(/^#(?:(post-[\w-]{1,128})&)?wb-home=([^&]*)$/);
+  const incoming = location.hash.match(/^#(?:(post-[\w-]{1,128})&)?wb-home=([^&]*)(?:&wb-web=([^&]*))?$/);
   let carried = '';
   if (incoming) {
     try { carried = address(decodeURIComponent(incoming[2])); } catch {}
@@ -46,6 +46,93 @@
     location.pathname === new URL('index.html', here).pathname;
   let home = pinned || carried || (!launch && read('sessionStorage')) || here;
   rememberTab();
+
+  // The originating Web tab owns the position. No search terms, source list,
+  // scroll offsets or history distances are accepted from another site.
+  const feedKey = key + ':feed';
+  const visitKey = key + ':visit';
+  const resume = app && home === here && location.hash === '#wb-resume';
+  let resumeFeed;
+  if (resume) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(feedKey));
+      if (saved?.expires > Date.now() && Array.isArray(saved.position?.webbyFeedPriority)) {
+        resumeFeed = saved.position;
+      }
+    } catch {}
+    history.replaceState({ ...history.state, ...resumeFeed }, '', location.pathname + location.search);
+  }
+
+  const nav = window.navigation;
+  const label = url => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const cleanName = value => String(value || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 64);
+  let visit;
+  const guest = home !== here;
+  if (guest && carried === home) {
+    const fromWeb = incoming[3] !== undefined;
+    let name;
+    try { name = cleanName(decodeURIComponent(incoming[3] || '')); } catch {}
+    // A browser-generated entry key is local to this visit. Only step back
+    // across a contiguous visit that started directly at the primary origin.
+    const direct = fromWeb && document.referrer && new URL(document.referrer).origin === new URL(home).origin;
+    visit = { home, name, fromWeb, entry: direct && nav?.currentEntry?.key, hint: true };
+    try {
+      const countKey = key + ':guest-hints';
+      const visits = Number(localStorage.getItem(countKey)) || 0;
+      visit.hint = visits < 3;
+      if (visit.hint) localStorage.setItem(countKey, String(visits + 1));
+    } catch {}
+    try { sessionStorage.setItem(visitKey, JSON.stringify(visit)); } catch {}
+  } else if (guest) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(visitKey));
+      if (saved?.home === home) visit = saved;
+    } catch {}
+  }
+
+  function returnToWeb(event) {
+    if (event.defaultPrevented || event.button || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey ||
+        !visit?.entry || visit.home !== home || !nav?.currentEntry) return;
+    const entries = nav.entries();
+    const start = entries.findIndex(entry => entry.key === visit.entry);
+    const end = nav.currentEntry.index;
+    if (start < 0 || start > end || !entries.slice(start, end + 1).every(entry => entry.url?.startsWith(here))) return;
+    let distance = end - start + 1;
+    // The lower “this site” tab renders its own same-site section history.
+    // Those steps count in joint history but not in the top frame's index.
+    const frame = document.getElementById('current-site-frame');
+    if (frame) {
+      try {
+        const child = frame.contentWindow.navigation;
+        if (!child?.currentEntry || child.currentEntry.index < 0 ||
+            !child.entries().slice(0, child.currentEntry.index + 1).every(entry => entry.url?.startsWith(here))) return;
+        distance += child.currentEntry.index;
+      } catch { return; }
+    }
+    if (distance >= history.length) return;
+    event.preventDefault();
+    history.go(-distance);
+  }
+
+  function returnLink() {
+    const link = document.createElement('a');
+    link.className = 'wb-home-back';
+    link.rel = 'noopener noreferrer';
+    link.innerHTML = '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"/></svg>';
+    link.addEventListener('click', returnToWeb);
+    return link;
+  }
+
+  function updateReturn(link) {
+    const web = visit?.home === home && visit.fromWeb;
+    const name = visit?.home === home && visit.name || label(home);
+    link.hidden = home === here;
+    link.href = web ? new URL('webby/index.html?view=web#wb-resume', home).href : home;
+    link.title = (web ? 'استئناف Web في موقعك الأساسي' : 'العودة إلى موقعك الأساسي') + ' · ' + label(home);
+    link.setAttribute('aria-label', link.title);
+    const text = link.querySelector('bdi');
+    if (text) text.textContent = name;
+  }
 
   // Install the containing site even when the reader is open under /webby/.
   const manifest = document.querySelector('link[rel="manifest"]');
@@ -101,14 +188,31 @@
 
   // Only opt-in Webby destinations understand the suffix on a post link.
   // Modifier clicks and copied links keep the canonical public address.
-  function carry(link) {
+  function carry(link, position) {
     const dest = new URL(link.href);
     if (local(new URL(home).hostname) && !local(dest.hostname)) return;
     if (dest.hash && !/^#post-[\w-]{1,128}$/.test(dest.hash)) return;
     const original = dest.href;
     dest.hash = (dest.hash ? dest.hash.slice(1) + '&' : '') + 'wb-home=' + encodeURIComponent(home);
+    const rel = link.rel, policy = link.referrerPolicy;
+    if (position && home === here) {
+      // Only sites advertising site_filters understand this optional suffix.
+      // Send only the already-public origin as referrer, never the reader path.
+      dest.hash += '&wb-web=' + encodeURIComponent(cleanName(document.head.dataset.webbyName));
+      link.rel = 'noopener';
+      link.referrerPolicy = 'origin';
+      try {
+        sessionStorage.setItem(feedKey, JSON.stringify({ position, expires: Date.now() + 86400000 }));
+      } catch {}
+    } else if (position && visit?.fromWeb && visit.home === home) {
+      dest.hash += '&wb-web=' + encodeURIComponent(visit.name || '');
+    }
     link.href = dest.href;
-    setTimeout(() => { if (link.href === dest.href) link.href = original; }, 0);
+    setTimeout(() => {
+      if (link.href === dest.href) link.href = original;
+      link.rel = rel;
+      link.referrerPolicy = policy;
+    }, 0);
   }
 
   function save(value) {
@@ -118,6 +222,8 @@
       if (chosen) localStorage.setItem(key, chosen);
       else localStorage.removeItem(key);
     } catch { throw new Error('تعذّر حفظ الاختيار في هذا المتصفح.'); }
+    visit = null;
+    try { sessionStorage.removeItem(visitKey); } catch {}
     pinned = chosen;
     home = chosen || here;
     if (home !== here && invite) dismissInstall();
@@ -125,7 +231,7 @@
     render();
   }
 
-  function visit(view) {
+  function visitHomeView(view) {
     if (home === here || !['web','bookmarks','publish'].includes(view)) return false;
     // Never send private tools to a URL supplied by another site silently.
     if (!pinned && view !== 'web' &&
@@ -138,18 +244,15 @@
   }
 
   const bars = [];
-  const label = url => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   function render() {
     for (const bar of bars) {
       bar.hidden = !app && home === here;
       const back = bar.querySelector('a');
-      back.hidden = home === here;
-      back.href = home;
-      back.title = 'العودة إلى الأساسي · ' + home;
-      back.querySelector('bdi').textContent = label(home);
+      updateReturn(back);
       const current = bar.querySelector('.wb-here');
       current.title = here;
-      current.querySelector('span').textContent = home === here ? 'موقعك الأساسي' : 'الموقع الحالي';
+      current.querySelector('span').textContent = home === here ? 'موقعك الأساسي' :
+        visit?.hint ? 'هذا ليس موقعك الأساسي' : 'الموقع الحالي';
       current.querySelector('bdi').textContent = label(here);
       if (app) bar.querySelector('.wb-home-feeds').hidden = home === here;
     }
@@ -160,13 +263,16 @@
     bar.className = 'wb-home-bar';
     bar.dir = 'rtl';
     bar.setAttribute('aria-label', 'الموقع الحالي والأساسي');
-    bar.innerHTML = '<span class="wb-here"><span></span><bdi dir="ltr"></bdi></span>' +
-      '<a class="wb-home-back" rel="noopener noreferrer"><strong>↩ العودة إلى الأساسي</strong><bdi dir="ltr"></bdi></a>';
+    bar.innerHTML = '<span class="wb-here"><span></span><bdi dir="ltr"></bdi></span>';
+    if (!app && visit?.hint === false) bar.classList.add('wb-compact');
+    const link = returnLink();
+    link.insertAdjacentHTML('beforeend', '<span><strong>العودة إلى الأساسي</strong><bdi dir="auto"></bdi></span>');
+    bar.append(link);
     if (app) {
       bar.insertAdjacentHTML('beforeend',
         '<button type="button" class="wb-home-set" aria-label="إعداد الموقع الأساسي" aria-haspopup="dialog">تغيير الأساسي</button>' +
         '<div class="wb-home-feeds"><button type="button">اكتشافي</button><span aria-current="page">اكتشاف هذا الموقع</span></div>');
-      bar.querySelector('.wb-home-feeds button').onclick = () => visit('web');
+      bar.querySelector('.wb-home-feeds button').onclick = () => visitHomeView('web');
     }
     bars.push(bar);
     return bar;
@@ -181,23 +287,38 @@
       '.wb-home-bar .wb-here,.wb-home-bar a{display:flex;align-items:center;gap:6px;flex:1;min-width:0}',
       '.wb-home-bar strong{white-space:nowrap}.wb-home-bar bdi{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
       '.wb-home-bar a,.wb-home-bar button{font:inherit;text-decoration:none;cursor:pointer;border:0;border-radius:8px;padding:6px 9px;background:#80baff19;color:#93c5fd}',
-      '.wb-home-bar a{flex:0 1 auto;max-width:48%;color:#fff;background:#28599d}.wb-home-bar a:hover,.wb-home-bar button:hover{filter:brightness(1.17)}',
+      '.wb-home-bar a{flex:0 1 auto;max-width:48%;color:#fff;background:#b71d37}.wb-home-bar a:hover,.wb-home-bar button:hover{filter:brightness(1.17)}',
       '#app[data-current-view="web"] .wb-home-bar .wb-home-feeds:not([hidden]){display:flex;flex-basis:100%;justify-content:center;align-items:center;gap:6px}',
       '.wb-home-feeds>*{flex:1;text-align:center;max-width:230px}.wb-home-feeds span{font-weight:700;border-bottom:2px solid var(--accent,#fa527c);padding-block:5px}',
-      '@media(max-width:620px){.wb-home-bar{padding:4px 8px;gap:4px;font-size:12px}.wb-home-bar a,.wb-home-bar button{padding:7px}.wb-home-bar .wb-here,.wb-home-bar a{flex-direction:column;gap:0;align-items:stretch;text-align:center}.wb-home-bar a{flex:1.4;min-width:112px}.wb-home-bar bdi{font-size:11px}}'
+      '.wb-home-bar a.wb-home-back{min-height:42px;box-sizing:border-box;justify-content:center}.wb-home-back svg{flex:none}.wb-home-back span{display:grid;min-width:0;line-height:1.35}',
+      '.wb-home-bar.wb-compact a.wb-home-back{flex:none;width:42px;border-radius:50%}.wb-home-bar.wb-compact a span{display:none}',
+      '@media(max-width:620px){.wb-home-bar{padding:4px 8px;gap:4px;font-size:12px}.wb-home-bar a,.wb-home-bar button{padding:7px}.wb-home-bar .wb-here{flex-direction:column;gap:0;align-items:stretch;text-align:center}.wb-home-bar:not(.wb-compact) a{flex:1.4;min-width:145px}.wb-home-bar bdi{font-size:11px}}'
     ].join('\n');
     document.head.append(style);
     if (app) app.querySelector('.topbar').after(makeBar());
     else {
       document.body.prepend(makeBar());
-      document.querySelector('#webby-card-modal .wcm-toolbar')?.after(makeBar());
+      const close = document.querySelector('#webby-card-modal .wcm-close');
+      if (close) {
+        const house = returnLink();
+        updateReturn(house);
+        close.before(house);
+        if (visit?.hint) {
+          const hint = document.createElement('div');
+          hint.className = 'wcm-return-hint';
+          hint.dir = 'rtl';
+          hint.innerHTML = '<span>المنزل الأحمر يعيدك إلى الأساسي</span><bdi dir="auto"></bdi>';
+          hint.lastElementChild.textContent = visit.name || label(home);
+          close.parentElement.after(hint);
+        }
+      }
     }
     render();
   }
   return {
     here, standalone, get home() { return home; }, get pinned() { return pinned; },
     install() { invite?.querySelector('.wb-install-yes')?.click(); },
-    address, save, visit, carry
+    address, save, visit: visitHomeView, carry, resumeFeed
   };
 })(null);
   /* One post viewer for images, text and video. */
@@ -253,7 +374,69 @@
       };
     }
 
+    const published = !!document.querySelector('link[rel="wddp"]') && /^https?:$/.test(location.protocol);
+    const params = new URLSearchParams(location.search);
+    const allLink = document.querySelector('.site-all-posts');
+    const filtering = published && allLink && (location.pathname.endsWith('/') || location.pathname.endsWith('/index.html')) &&
+      (params.get('posts') === 'all' || params.has('publisher') || params.has('publisherOf'));
     const posts = cards.map(readCard);
+
+    // The public index contains the remaining sections as inert templates.
+    // Move only matching cards into the site's own layout, never into discovery.
+    if (filtering) {
+      const language = document.documentElement.lang;
+      const [authorLabel, missing] = ({
+        ar: ['الناشر', 'لم يعد هذا الناشر متاحًا.'],
+        en: ['Publisher', 'This publisher is unavailable.'],
+        fr: ['Auteur', 'Cet auteur est indisponible.'],
+        es: ['Autor', 'Este autor no está disponible.']
+      })[language] || ['الناشر', 'لم يعد هذا الناشر متاحًا.'];
+      const authors = new Map();
+      for (const { info } of posts) {
+        if (info.creatorId && info.author) authors.set(info.creatorId, info.author);
+      }
+      const requested = params.has('publisher') || params.has('publisherOf');
+      const by = params.has('publisher') ? params.get('publisher')
+        : posts.find(item => item.info.postId === params.get('publisherOf'))?.info.creatorId;
+      const missingAuthor = requested && !authors.has(by);
+      const matches = posts.filter(({ info }) => !requested || (!missingAuthor && info.creatorId === by));
+      matches.sort((a, b) => Number(b.info.postTime) - Number(a.info.postTime));
+      const nav = document.querySelector('.site-nav');
+      const current = nav.querySelector('[aria-current="page"]');
+      current?.classList.remove('active');
+      current?.removeAttribute('aria-current');
+      allLink.classList.add('active');
+      allLink.setAttribute('aria-current', 'page');
+      const row = document.createElement('div');
+      row.className = 'site-post-filter';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', authorLabel);
+      select.append(new Option(allLink.textContent, ''));
+      for (const [id, name] of authors) select.append(new Option(authorLabel + ' · ' + name, id));
+      if (missingAuthor) {
+        const unavailable = new Option(missing, 'unavailable');
+        unavailable.disabled = true;
+        select.append(unavailable);
+      }
+      const selection = missingAuthor ? 'unavailable' : by || '';
+      select.value = selection;
+      select.onchange = () => {
+        location.assign(select.value ? './?publisher=' + encodeURIComponent(select.value) : allLink.href);
+      };
+      // Browsers can restore the control's last change when navigating back.
+      window.addEventListener('pageshow', () => {
+        select.value = selection;
+      });
+      const count = document.createElement('output');
+      count.dir = missingAuthor ? 'auto' : 'ltr';
+      count.textContent = missingAuthor ? missing : matches.length + ' / ' + posts.length;
+      row.append(select, count);
+      nav.after(row);
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+      for (const item of matches) grid.append(item.card);
+      document.querySelector('main').replaceChildren(grid);
+    }
     for (const item of posts) {
       const image = item.card.querySelector('.card-image[data-original]');
       if (image) {
@@ -279,8 +462,6 @@
     }
     const byCard = new Map(posts.map(item => [item.card, item]));
 
-    // Exported pages only. Inline files and builder previews do not have a hosted reader.
-    const published = !!document.querySelector('link[rel="wddp"]') && /^https?:$/.test(location.protocol);
     const siteName = document.querySelector('.site-name')?.textContent.trim() || location.hostname;
     const siteLogo = document.querySelector('.site-logo');
 
@@ -295,17 +476,17 @@
 
     function publisherLink(item) {
       const link = document.createElement('a');
-      const dest = new URL('webby/index.html?view=web', location.href);
+      const dest = new URL('./', location.href);
       if (item.info.creatorId) dest.searchParams.set('publisher', item.info.creatorId);
       else dest.searchParams.set('publisherOf', item.info.postId);
       link.href = dest.href;
-      if (window.frameElement?.id === 'current-site-frame') link.target = '_top';
       link.className = 'card-author';
       link.title = 'منشورات ' + item.info.author;
       link.setAttribute('aria-label', link.title);
       return link;
     }
 
+    let siteIdentity;
     if (published) {
       const brand = document.querySelector('.site-brand-row');
       if (brand) {
@@ -319,6 +500,7 @@
       name.replaceWith(home);
       if (siteLogo) home.append(siteLogo.cloneNode(true));
       home.append(name);
+      siteIdentity = home.cloneNode(true);
 
       for (const item of posts) {
         const author = item.card.querySelector('.card-author');
@@ -593,9 +775,14 @@
       // A single history entry for the viewer. Suggestions have their own back button.
       if (!fromAddress && hosted) {
         const target = new URL(item.info.postLink, pageUrl);
+        // Keep a local filter through reload and Back. Share always uses the canonical post link.
+        if (filtering) {
+          target.pathname = pageUrl.pathname;
+          target.search = pageUrl.search;
+        }
         if (active) history.replaceState(history.state, '', target);
         else {
-          history.pushState(history.state, '', target);
+          history.pushState({ ...history.state, webbyLocalPost: true }, '', target);
           pushed = true;
         }
       }
@@ -605,6 +792,12 @@
       section.textContent = info.section;
       title.textContent = info.title || info.description.slice(0, 96) || cardDialog.dataset.defaultTitle;
       meta.replaceChildren();
+      if (siteIdentity) meta.append(siteIdentity);
+      if (published && document.documentElement.lang === 'ar') {
+        close.title = history.state?.webbyListEntry ? 'العودة إلى القائمة السابقة' :
+          filtering ? 'العودة إلى المنشورات' : 'العودة إلى صفحة الموقع';
+        close.setAttribute('aria-label', close.title);
+      }
       tags.replaceChildren();
       item.card.querySelectorAll('.card-meta > *').forEach(node => meta.appendChild(node.cloneNode(true)));
       item.card.querySelectorAll('.card-tags > *').forEach(node => tags.appendChild(node.cloneNode(true)));
@@ -631,7 +824,7 @@
       if (!active) return;
       resetSharing();
       if (hosted && location.hash === '#post-' + encodeURIComponent(active.info.postId)) {
-        if (pushed || history.state?.webbyListEntry) history.back();
+        if (pushed || history.state?.webbyLocalPost || history.state?.webbyListEntry) history.back();
         else history.replaceState(history.state, '', pageUrl);
       }
       pushed = false;
@@ -683,6 +876,14 @@
     });
     back.addEventListener('click', () => {
       if (previous.length) displayPost(previous.pop());
+    });
+    cardDialog.addEventListener('click', event => {
+      const link = event.target.closest('a.card-author, a.site-home-link');
+      if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (link.href === pageUrl.href && !history.state?.webbyListEntry) {
+        event.preventDefault();
+        closePost();
+      }
     });
     close.addEventListener('click', closePost);
     cardDialog.addEventListener('close', () => {
