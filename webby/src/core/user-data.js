@@ -47,6 +47,57 @@ export function getUserData() {
   return load();
 }
 
+// A transfer must never replace an unreadable profile with defaults.
+export function readPersonalData() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw === null) return structuredClone(DEFAULT_DATA);
+  let data;
+  try { data = JSON.parse(raw); } catch {}
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      (data.version !== undefined && data.version !== 1)) {
+    throw new Error('تعذّر قراءة بياناتك الحالية. لم تتغيّر البصمة.');
+  }
+  return { ...structuredClone(DEFAULT_DATA), ...data };
+}
+
+// An id belongs to a publication, including its hosting path.
+export function libraryKey(item) {
+  if (item.type === 'wddp-post') return JSON.stringify([item.type, item.source, item.id]);
+  if (item.type === 'wddp-publisher') return JSON.stringify([item.type, item.url, item.publisher]);
+  return item.url || item.id;
+}
+
+export function writePersonalList(key, change) {
+  const data = readPersonalData();
+  if (!['bookmarks', 'subscriptions'].includes(key) || !Array.isArray(data[key])) {
+    throw new Error('تعذّرت قراءة القائمة. لم تتغيّر بياناتك.');
+  }
+  data[key] = change(data[key]);
+  if (!save(data)) throw new Error('تعذّر الحفظ. تحقّق من المساحة المتاحة في المتصفح.');
+  window.dispatchEvent(new CustomEvent('webby:library-changed', { detail: key }));
+}
+
+function refreshPersonalLists() {
+  for (const detail of ['bookmarks', 'subscriptions']) {
+    window.dispatchEvent(new CustomEvent('webby:library-changed', { detail }));
+  }
+}
+
+export function commitPersonalData(merge, pin) {
+  const previous = localStorage.getItem(STORAGE_KEY);
+  const data = merge(readPersonalData(), MAX_HISTORY, MAX_SEEN);
+  if (!save(data)) throw new Error('تعذّر حفظ البصمة. تحقّق من المساحة المتاحة في المتصفح.');
+  try {
+    pin();
+  } catch (error) {
+    if (previous === null) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, previous);
+    throw error;
+  }
+  _invalidateSeenCache();
+  refreshPersonalLists();
+}
+
 export function updateUserData(patch) {
   const data = load();
   const merged = { ...data, ...patch };
@@ -284,7 +335,7 @@ export function importUserData(syncData, { merge = true } = {}) {
   }
 
   if (!merge) {
-    save({ ...structuredClone(DEFAULT_DATA), ...syncData });
+    if (save({ ...structuredClone(DEFAULT_DATA), ...syncData })) refreshPersonalLists();
     return load();
   }
 
@@ -330,7 +381,7 @@ export function importUserData(syncData, { merge = true } = {}) {
     ])
   };
 
-  save(merged);
+  if (save(merged)) refreshPersonalLists();
   return merged;
 }
 
@@ -338,7 +389,7 @@ function mergeByUrl(a = [], b = []) {
   const map = new Map();
   [...a, ...b].forEach((item) => {
     if (!item) return;
-    const key = item.url || item.id;
+    const key = libraryKey(item);
     if (!key) return;
     map.set(key, { ...map.get(key), ...item });
   });

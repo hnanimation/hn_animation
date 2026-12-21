@@ -1,11 +1,14 @@
-import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite } from '../core/webby-sites.js';
-import { listSources, enableSource, forgetSource } from '../core/source-directory.js';
+import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite, publicationAddress } from '../core/webby-sites.js';
+import { listSources, sourceRecord, enableSource, forgetSource } from '../core/source-directory.js';
 import { getUserData } from '../../core/user-data.js';
 import { scopedUrl } from '../safety/local-checks.js';
 import { readerHome } from '../../core/site-home.js';
+import { isGuest, requestAtHome } from '../../core/library.js';
+import { addPostActions } from './save-actions.js';
+import { previewLookup } from '../core/post-index.js';
 import { publicAddress } from '../../core/site-map.js';
 import { discoverMap } from '../core/site-discovery.js';
-import { discoverAnnouncements } from '../core/site-announcements.js';
+import { discoverAnnouncements, hasMoreAnnouncements } from '../core/site-announcements.js';
 
 const PAGE_SIZE = 24;
 const labels = { image: 'صورة', video: 'فيديو', audio: 'صوت' };
@@ -61,10 +64,12 @@ export async function preview(img, signal) {
   img.src = objectURL;
 }
 
-export function postCard(site, post, name) {
-  const card = document.createElement('a');
+export function postCard(site, post, name, nav) {
+  const card = document.createElement('article');
   card.className = 'web-card wb-site-card';
-  webbyLink(card, scopedUrl(site, post.url || post.page));
+  const link = document.createElement('a');
+  link.className = 'wb-post-link';
+  webbyLink(link, scopedUrl(site, post.url || post.page));
   card.innerHTML = '<div class="web-card-thumb"><span class="wb-site-excerpt" dir="auto"></span>' +
     '<img hidden alt="" decoding="async"><span class="web-card-badge"></span></div>' +
     '<div class="web-card-body"><h3 class="web-card-title" dir="auto"></h3>' +
@@ -84,6 +89,9 @@ export function postCard(site, post, name) {
   }
   const thumb = post.thumbnail || media.find(m => m.thumbnail)?.thumbnail || media.find(m => m.poster)?.poster;
   if (thumb) card.querySelector('img').dataset.url = scopedUrl(site, thumb).href;
+  link.setAttribute('aria-label', card.querySelector('h3').textContent);
+  card.append(link);
+  addPostActions(card, site, post, name, nav, confirmWarning);
   return card;
 }
 
@@ -97,7 +105,7 @@ function warningText(safety) {
   return [...new Set(safety?.observations?.map(o => o.reason))].join('، ');
 }
 
-function confirmWarning(safety) {
+export function confirmWarning(safety) {
   return window.confirm(safety.address + '\n' + warningText(safety) +
     '\nهل تريد قراءة منشورات هذا الموقع هذه المرة؟');
 }
@@ -125,7 +133,7 @@ export function initWebbySites(root, resumeFeed) {
         <button type="button" data-action="map">اكتشف من خريطة الموقع</button>
         <button type="button" data-action="announcements" aria-describedby="wb-announcement-help">اكتشف بالبصمة</button>
         <p id="wb-announcement-help">يبحث زر البصمة في GitHub وMastodon عن مواقع معلنة خارج الخريطة.
-          تظهر الخلاصات المتاحة في Web دون اشتراك. يمكنك تعطيل أي مصدر.</p>
+          كل ضغطة تفحص دفعة واحدة. تظهر الخلاصات في Web على دفعات دون اشتراك.</p>
       </div>
       <div class="wb-sites-row" hidden>
         <select aria-label="المواقع المضافة"></select>
@@ -148,6 +156,11 @@ export function initWebbySites(root, resumeFeed) {
       <button type="button" data-action="stop" hidden>إيقاف الاكتشاف</button>
       <div class="wb-sites-info"><a dir="ltr" hidden></a><span role="status" aria-live="polite"></span></div>
       <p class="wb-sites-note" hidden></p>
+      <div class="wb-post-filters" hidden>
+        <select class="wb-publisher" aria-label="تصفية المنشورات حسب الناشر"></select>
+        <select class="wb-post-changes" aria-label="تصفية حسب آخر تغيير في الفهرس"></select>
+      </div>
+      <p class="wb-post-summary" aria-live="polite" hidden></p>
       <details class="wb-directory" hidden>
         <summary>المصادر المكتشفة <span></span></summary>
         <select aria-label="اختيار مصدر مكتشف"></select>
@@ -178,6 +191,8 @@ export function initWebbySites(root, resumeFeed) {
   const form = find('form'), input = find('input');
   const status = find('[role=status]'), note = find('.wb-sites-note'), link = find('a');
   const grid = find('.wb-site-posts'), pages = find('.wb-sites-pages');
+  const filters = find('.wb-post-filters'), summary = find('.wb-post-summary');
+  const publisher = find('.wb-publisher'), changes = find('.wb-post-changes');
   const directory = find('.wb-directory'), sources = directory.querySelector('select');
   const mapStart = find('.wb-map-start'), origin = find('.wb-map-origin');
   let records = [], listing = 0;
@@ -188,7 +203,7 @@ export function initWebbySites(root, resumeFeed) {
   let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
     ? history.state?.webbySites : null;
   if (returning && (['catalog','feed'].includes(returning.method) ||
-      savedSites().some(site => site.url === returning.address))) {
+      (!isGuest(readerHome) && savedSites().some(site => site.url === returning.address)))) {
     if (!returning.method) selected = returning.address;
     panel.hidden = false;
   } else returning = null;
@@ -198,7 +213,7 @@ export function initWebbySites(root, resumeFeed) {
         event.shiftKey || event.altKey || !current || !event.target.closest('a[href]')) return;
     const url = new URL(location.href);
     url.searchParams.set('view', 'web');
-    const webbySites = { address: current.address, method: current.previewMethod, page, top: grid.scrollTop };
+    const webbySites = { address: current.address, method: current.previewMethod, ...position() };
     history.replaceState({ ...history.state, webbySites }, '', url);
     const navigation = current.manifest.capabilities.navigation;
     if (navigation?.enabled === true && navigation.home_fragment === true) {
@@ -216,6 +231,10 @@ export function initWebbySites(root, resumeFeed) {
   function clearPosts() {
     previews?.abort();
     current = null;
+    filters.hidden = summary.hidden = true;
+    publisher.replaceChildren();
+    changes.replaceChildren();
+    summary.textContent = '';
     grid.replaceChildren();
     pages.hidden = note.hidden = link.hidden = true;
     link.removeAttribute('href');
@@ -223,16 +242,74 @@ export function initWebbySites(root, resumeFeed) {
     status.classList.remove('error');
   }
 
+  function position() {
+    return { page, top: grid.scrollTop, publisher: publisher.value, change: changes.value };
+  }
+
+  function prepareFilters(saved) {
+    const { items, address, name } = current;
+    const lookup = current.publications || previewLookup(address, items);
+    current.lookup = lookup;
+    const groups = [...lookup.publishers.values()];
+    const labels = new Map();
+    const options = [new Option('كل الناشرين (' + groups.length + ')', '')];
+    for (const group of groups) {
+      const label = group.name || (group.key === 'id:owner' ? name : 'ناشر غير محدد');
+      const n = (labels.get(label) || 0) + 1;
+      labels.set(label, n);
+      options.push(new Option(label + (n > 1 ? ' · ' + n : '') + ' (' + group.ids.length + ')', group.key));
+    }
+    publisher.replaceChildren(...options);
+    publisher.hidden = groups.length < 2;
+    if (!publisher.hidden && lookup.publishers.has(saved?.publisher)) publisher.value = saved.publisher;
+    filterPosts(saved);
+  }
+
+  function filterPosts(saved) {
+    const { lookup, items } = current;
+    const scoped = publisher.value
+      ? items.filter(item => lookup.posts.get(item.id)?.publisher === publisher.value) : items;
+    const options = [new Option('كل المنشورات (' + scoped.length + ')', '')];
+    for (const [key, label] of [['added','الجديدة'], ['updated','المعدّلة']]) {
+      if (!lookup[key].size) continue;
+      const count = scoped.filter(item => lookup[key].has(item.id)).length;
+      if (count) options.push(new Option(label + ' (' + count + ')', key));
+    }
+    changes.replaceChildren(...options);
+    changes.hidden = options.length === 1;
+    filters.hidden = publisher.hidden && changes.hidden;
+    if (saved?.change && options.some(opt => opt.value === saved.change)) changes.value = saved.change;
+    const same = saved?.publisher === publisher.value && saved?.change === changes.value;
+    showPage(same ? saved.page : 0);
+    if (same) grid.scrollTop = saved.top;
+  }
+
+  publisher.onchange = () => filterPosts();
+  changes.onchange = () => showPage(0);
+
   function showPage(number) {
     previews?.abort();
     previews = new AbortController();
     const { signal } = previews;
-    const { items, name, address } = current;
+    const { name, address, lookup } = current;
+    const matching = changes.value ? lookup[changes.value] : null;
+    const items = current.items.filter(item =>
+      (!publisher.value || lookup.posts.get(item.id)?.publisher === publisher.value) &&
+      (!matching || matching.has(item.id)));
+    const details = [];
+    if (publisher.value || matching) details.push('المعروض ' + items.length + ' من ' + current.items.length);
+    const counts = [];
+    if (lookup.added.size) counts.push('جديدة ' + lookup.added.size);
+    if (lookup.updated.size) counts.push('معدّلة ' + lookup.updated.size);
+    if (lookup.removed) counts.push('لم تعد عامة ' + lookup.removed);
+    if (counts.length) details.push('آخر تغيير في فهرس الموقع · ' + counts.join(' · '));
+    summary.textContent = details.join(' — ');
+    summary.hidden = !details.length;
     const count = Math.ceil(items.length / PAGE_SIZE);
     page = Math.max(0, Math.min(number, count - 1));
     const site = new URL(address);
     const part = items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-    grid.replaceChildren(...part.map(post => postCard(site, post, name)));
+    grid.replaceChildren(...part.map(post => postCard(site, post, name, current.manifest.capabilities.navigation)));
     grid.scrollTop = 0;
     pages.hidden = count < 2;
     button('prev').disabled = !page;
@@ -256,8 +333,13 @@ export function initWebbySites(root, resumeFeed) {
     if (!open) input.value = '';
   }
 
+  let pickerRequest = 0;
   function updatePicker() {
-    const sites = savedSites();
+    const request = ++pickerRequest;
+    hasMoreAnnouncements().catch(() => false).then(more => {
+      if (request === pickerRequest) button('announcements').textContent = more ? 'متابعة الاكتشاف بالبصمة' : 'اكتشف بالبصمة';
+    });
+    const sites = isGuest(readerHome) ? [] : savedSites();
     if (!sites.some(s => s.url === selected)) selected = sites[0]?.url || '';
     picker.replaceChildren(...sites.map(({ name, url }) => siteOption(name, url)));
     picker.value = selected;
@@ -270,9 +352,28 @@ export function initWebbySites(root, resumeFeed) {
     panel.classList.toggle('is-empty', !selected && !current?.previewMethod);
   }
 
-  function describeSource() {
-    const record = records[sources.selectedIndex];
+  let describing = 0;
+  async function describeSource() {
+    const request = ++describing;
+    const sequence = listing;
+    let record = records[sources.selectedIndex];
+    const actions = find('.wb-source-actions');
+    actions.inert = true;
     if (!record) return;
+    if (record.compact) {
+      origin.hidden = true;
+      directory.querySelector('ul').replaceChildren();
+      find('.wb-source-state').textContent = 'جارٍ قراءة بيانات المصدر…';
+      try {
+        record = await sourceRecord(record.address);
+      } catch (error) {
+        if (request === describing && sequence === listing) find('.wb-source-state').textContent = problem(error);
+        return;
+      }
+      if (request !== describing || sequence !== listing) return;
+      if (!record) { find('.wb-source-state').textContent = 'لم يعد المصدر في الفهرس.'; return; }
+    }
+    actions.inert = false;
     const { disabled, blocked, methods, review } = record;
     const refs = record.referredBy || [];
     const channels = record.channels || [];
@@ -316,7 +417,7 @@ export function initWebbySites(root, resumeFeed) {
   async function refreshDirectory(address) {
     const sequence = ++listing;
     try {
-      const rows = await listSources(publicAddress(readerHome?.here));
+      const rows = await listSources(publicAddress(readerHome?.here), true);
       if (sequence !== listing) return;
       const preferred = address || sources.value;
       records = rows;
@@ -324,9 +425,12 @@ export function initWebbySites(root, resumeFeed) {
       find('.wb-directory summary span').textContent = '(' + rows.length + ')';
       sources.replaceChildren(...rows.map(r => siteOption(r.name, r.address)));
       if (rows.some(r => r.address === preferred)) sources.value = preferred;
-      describeSource();
-    } catch {
-      if (sequence === listing) directory.hidden = true;
+      await describeSource();
+    } catch (error) {
+      if (sequence !== listing) return;
+      directory.hidden = true;
+      records = [];
+      if (error.code === 'index_folder') status.textContent = error.message;
     }
   }
 
@@ -372,6 +476,7 @@ export function initWebbySites(root, resumeFeed) {
         } };
         const scan = external ? await discoverAnnouncements(scanOptions) : await discoverMap(address, scanOptions);
         if (signal.aborted) return;
+        if (external) updatePicker();
         await refreshDirectory(scan.addresses[0]);
         if (signal.aborted) return;
         const total = scan.addresses.length;
@@ -382,7 +487,8 @@ export function initWebbySites(root, resumeFeed) {
         if (scan.skipped) messages.push('مصادر معطّلة أو مقيّدة · ' + scan.skipped);
         if (scan.failed) messages.push('تعذّر التحقق من ' + scan.failed);
         if (scan.unlisted) messages.push('لم تسمح بالظهور · ' + scan.unlisted);
-        if (scan.limited) messages.push('بلغنا حدّ هذه الجولة');
+        if (scan.incomplete) messages.push('نتائج GitHub غير مكتملة، ستُعاد محاولة هذه الصفحة');
+        if (scan.limited) messages.push(external ? 'يمكن متابعة الاكتشاف بالبصمة من مواقع Webby' : 'بلغنا حدّ هذه الجولة');
         if (total && records.some(r => scan.addresses.includes(r.address) && r.methods.feed && !r.methods.feed.reason)) {
           hide();
           resumeFeed(scan.addresses, messages);
@@ -434,8 +540,7 @@ export function initWebbySites(root, resumeFeed) {
       status.textContent = data.items.length
         ? postCount(data.items.length) + ' · ' + state[data.source]
         : 'لا توجد منشورات عامة حالياً.';
-      showPage(position?.page ?? 0);
-      if (position) grid.scrollTop = position.top;
+      prepareFilters(position);
     } catch (error) {
       if (signal.aborted) return;
       clearPosts();
@@ -489,8 +594,20 @@ export function initWebbySites(root, resumeFeed) {
     status.textContent = 'توقّف الاكتشاف.';
   };
   button('subscribe').onclick = () => {
-    if (!loading && input.reportValidity()) load(input.value, true);
+    if (loading || !input.reportValidity()) return;
+    if (isGuest(readerHome)) {
+      try { requestAtHome(readerHome, 'site', publicationAddress(input.value)); }
+      catch (error) { status.textContent = error.message; }
+      return;
+    }
+    load(input.value, true);
   };
+  window.addEventListener('webby:library-changed', event => {
+    if (event.detail !== 'subscriptions' || panel.hidden || loading || row.inert) return;
+    const previous = selected;
+    updatePicker();
+    if (current && !current.previewMethod && selected !== previous) show();
+  });
   sources.onchange = describeSource;
   directory.ontoggle = () => { if (directory.open) refreshDirectory(); };
   for (const method of ['catalog', 'feed', 'recheck']) {
@@ -499,7 +616,7 @@ export function initWebbySites(root, resumeFeed) {
   async function changeSource(forget) {
     const record = records[sources.selectedIndex];
     if (!record) return;
-    if (forget && !window.confirm('نسيان بيانات الفحص فقط؟ تبقى الاشتراكات والمفضلة محفوظة.')) return;
+    if (forget && !window.confirm('نسيان بيانات الفحص وسجل المنشورات والناشرين المختصر؟ تبقى الاشتراكات والمفضلة محفوظة.')) return;
     try {
       if (forget) await forgetSource(record.address);
       else enableSource(record.address, record.disabled);
@@ -519,7 +636,7 @@ export function initWebbySites(root, resumeFeed) {
   button('enable').onclick = () => changeSource(false);
   button('forget').onclick = () => changeSource(true);
   button('cancel').onclick = () => show();
-  button('refresh').onclick = () => { adding(false); load(selected, false, { page, top: grid.scrollTop }); };
+  button('refresh').onclick = () => { adding(false); load(selected, false, position()); };
   picker.onchange = () => { selected = picker.value; adding(false); load(selected); };
   button('prev').onclick = () => showPage(page - 1);
   button('next').onclick = () => showPage(page + 1);
@@ -531,7 +648,7 @@ export function initWebbySites(root, resumeFeed) {
   };
 
   button('remove').onclick = async () => {
-    if (!selected || !window.confirm('إزالة الموقع من اشتراكاتك ومسح فهرسه المحلي؟\n' + selected)) return;
+    if (!selected || isGuest(readerHome) || !window.confirm('إلغاء متابعة الموقع؟ تبقى المحفوظات ومتابعات الناشرين. يُمسح فهرس منشوراته المؤقت إذا لم تتابع أي ناشر فيه.\n' + selected)) return;
     finish();
     clearPosts();
     const url = selected;
@@ -546,6 +663,15 @@ export function initWebbySites(root, resumeFeed) {
       row.inert = false;
     }
   };
+
+  window.addEventListener('webby:index-changed', () => {
+    finish();
+    clearPosts();
+    listing++;
+    records = [];
+    directory.hidden = true;
+    if (!panel.hidden) { updatePicker(); refreshDirectory(); }
+  });
 
   // Stop pending work when leaving Web, including thumbnail reads.
   new MutationObserver(() => {
@@ -569,7 +695,7 @@ export function initWebbySites(root, resumeFeed) {
         status.textContent = 'أُوقف عرض هذا المصدر.';
       }
     }
-    const sites = savedSites();
+    const sites = isGuest(readerHome) ? [] : savedSites();
     if (sites.length === picker.options.length &&
         sites.every((s, i) => picker.options[i].value === s.url && picker.options[i].text.includes(s.name))) return;
     updatePicker();

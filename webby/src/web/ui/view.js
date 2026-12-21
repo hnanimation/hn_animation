@@ -48,6 +48,12 @@ register(met);
 register(bluesky);
 
 let rootEl, gridEl, statusEl, emptyEl, sites, siteFeed;
+let external = true;
+
+function externalEnabled() {
+  const { api_keys, source_filters } = getUserData();
+  return source_filters?.['web-external'] !== false && getEnabled(api_keys || {}, source_filters || {}).length > 0;
+}
 let initialized = false;
 
 const DEFAULT_QUERIES = ['sea', 'nature', 'history'];
@@ -136,17 +142,26 @@ export function initWebView(el) {
 
   const actionsWrap = el.querySelector('.web-actions');
   if (actionsWrap) {
-    initSourceFilter(actionsWrap);
+    initSourceFilter(actionsWrap, siteFeed);
   }
 
-    window.addEventListener('webby:sources-changed', () => {
+  window.addEventListener('webby:feed-visibility', () => siteFeed.refresh());
+  window.addEventListener('webby:feed-filter', applySources);
+  window.addEventListener('webby:sources-changed', applySources);
+  window.addEventListener('storage', event => {
+    if (event.key !== 'webby_user_data_v1' && event.key !== null) return;
+    if (external !== externalEnabled()) applySources();
+  });
+  function applySources() {
+    external = externalEnabled();
     siteFeed.refresh();
     const filters = getSourceFilters();
 
     // 1) احذف بطاقات المصادر المعطلة
     Array.from(gridEl.children).forEach((card) => {
       const conn = card.getAttribute('data-connector');
-        if (filters[conn] === false) {
+        if (card.classList.contains('wb-site-card')) return;
+        if (!external || filters[conn] === false) {
           const id = card.getAttribute('data-id');
           if (id) S.rendered.delete(id);
           card.remove();
@@ -155,6 +170,13 @@ export function initWebView(el) {
           if (item) card.setAttribute('data-novelty', itemSeen(item) ? 'seen' : 'new');
         }
     });
+
+    if (!external) {
+      clearTimeout(S.timer);
+      updateStatus();
+      return;
+    }
+    if (!S.autoLoaded) return autoLoad();
 
     // 2) أعد تعيين الجلب — لجلب نتائج جديدة من المصادر المُفعّلة
     S.pools.forEach((pool) => {
@@ -171,9 +193,9 @@ export function initWebView(el) {
 
     // 4) اجلب من المصادر
     scheduleFill();
-  });
+  }
 
-    window.addEventListener('webby:auth-changed', async () => {
+  window.addEventListener('webby:auth-changed', async () => {
     console.log('%c[auth] credentials changed - invalidating cache',
                 'color:#6cb6ff');
 
@@ -192,6 +214,8 @@ export function initWebView(el) {
     statusEl.className = 'web-status';
 
     // ابدأ البحث من جديد
+    external = externalEnabled();
+    if (external && !S.autoLoaded) return autoLoad();
     scheduleFill();
   });
 
@@ -268,7 +292,9 @@ async function autoLoad() {
 
 export function showWebView(discovered, messages) {
   if (sites?.isOpen()) return sites.show();
+  external = externalEnabled();
   siteFeed?.refresh(Array.isArray(discovered) ? discovered : undefined, messages);
+  if (!external) return updateStatus();
   if (!S.autoLoaded) autoLoad();
   else fillLoop();
 }
@@ -278,7 +304,7 @@ export function showWebView(discovered, messages) {
 let scrollThrottle = 0;
 
 function onScroll() {
-  if (S.filling || sites?.isOpen()) return;
+  if (!external || S.filling || sites?.isOpen()) return;
 
   const now = Date.now();
   if (now - scrollThrottle < 300) return;
@@ -317,7 +343,7 @@ function scheduleFill() {
 }
 
 async function fillLoop() {
-  if (S.filling || sites?.isOpen()) return;
+  if (!external || S.filling || sites?.isOpen()) return;
 
   S.filling = true;
   updateStatus();
@@ -327,7 +353,7 @@ async function fillLoop() {
     let retries = 0;
 
     while (iter++ < MAX_ITER * 4) {
-      if (!S.online || sites?.isOpen()) break;
+      if (!external || !S.online || sites?.isOpen()) break;
 
       const shown = gridEl.children.length;
       const scrollable = gridEl.scrollHeight > gridEl.clientHeight + 50;
@@ -1140,7 +1166,7 @@ async function searchConnectors(query, page, perPage, filter, options = {}) {
     sourceFilters = data.source_filters || {};
   } catch {}
 
-  const enabled = getEnabled(apiKeys, sourceFilters);
+  const enabled = external ? getEnabled(apiKeys, sourceFilters) : [];
 
   const tasks = enabled.map(async (c) => {
     // ===== Media type check =====
@@ -1246,6 +1272,7 @@ async function searchConnectors(query, page, perPage, filter, options = {}) {
 /* ============ Fetch One ============ */
 
 async function fetchNextPages() {
+  if (!external) return false;
   const pools = Array.from(S.pools.values());
   if (pools.length === 0) return false;
 
@@ -1361,6 +1388,7 @@ function capWithRelax(pick) {
 /* ============ Render ============ */
 
 function renderBatch(interest) {
+  if (!external) return false;
   const pools = Array.from(S.pools.values());
   if (pools.length === 0) return false;
   const filters = getSourceFilters();
@@ -1549,6 +1577,11 @@ function scheduleAutoRefresh() {
 }
 
 function updateStatus() {
+  if (!external) {
+    statusEl.textContent = '';
+    statusEl.className = 'web-status';
+    return;
+  }
   if (!S.online) {
     statusEl.textContent = '⚠️ بلا إنترنت';
     statusEl.className = 'web-status error';
@@ -1684,6 +1717,7 @@ export async function resetWebView() {
 /* ============ Count Probe ============ */
 
 async function probeCountsForQuery(query) {
+  if (!external) return;
   const q = String(query || '').trim();
   if (!q) return;
 

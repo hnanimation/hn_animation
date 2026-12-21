@@ -57,7 +57,7 @@ async function stillOwnsAddress(handle, site) {
   }
 }
 
-export async function saveHandle(handle, link, { copy = false } = {}) {
+export async function saveHandle(handle, link, { copy = false, replaced = null } = {}) {
   const site = siteAddress(link);
   const key = site && 'site:' + site;
   // حفظ نسخة أو فتحها لا ينقل الارتباط من الأصل إلى النسخة.
@@ -65,6 +65,7 @@ export async function saveHandle(handle, link, { copy = false } = {}) {
   if (key) {
     const original = await readLink(key);
     if (original && !(await handle.isSameEntry(original.handle)) &&
+        !(replaced && await replaced.isSameEntry(original.handle)) &&
         await stillOwnsAddress(original.handle, site)) return;
   }
   const db = await openDB();
@@ -86,6 +87,40 @@ export async function saveHandle(handle, link, { copy = false } = {}) {
 export function loadHandle() {
   // lastFolder القديم لا يبيّن لأي مشروع ينتمي المجلد.
   return readLink(embedded ? 'site:' + currentSite : editorKey);
+}
+
+// Keep the public destination separate from the personal editing folder.
+export function loadProjectForSite(site) {
+  return readLink('site:' + site);
+}
+
+const destinationKey = site => 'publication:' + editor.href + '|' + site;
+export function loadDestination(site) {
+  return readLink(destinationKey(site));
+}
+
+export async function rememberDestination(site, handle) {
+  return storeHandle(destinationKey(site), handle);
+}
+
+export function loadWorkspace(id) {
+  return readLink('workspace:' + id);
+}
+
+export function rememberWorkspace(id, handle) {
+  return storeHandle('workspace:' + id, handle);
+}
+
+async function storeHandle(key, handle) {
+  const db = await openDB();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore(STORE).put(handle, key);
+    });
+  } finally { db.close(); }
 }
 
 export async function ensurePermission(handle, mode = 'readwrite') {

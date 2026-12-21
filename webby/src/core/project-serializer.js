@@ -1,15 +1,23 @@
 import { newPostId } from './sections.js';
+import { BUILDER_RELEASE, SCHEMA_VERSION, compareRelease } from './schema.js';
 import { getAllMedia, getAssetFilename } from './media.js';
 
 export function serializeProject(project) {
   return {
-    schemaVersion: project.schemaVersion || 1,
-    webbyVersion: '0.1.0',
+    ...project._extraFields,
+    ...(project._legacyDiscovery?.map || project._legacyDiscovery?.fingerprint
+      ? { pendingPublicationSettings: project._legacyDiscovery } : {}),
+    schemaVersion: SCHEMA_VERSION,
+    builderRelease: BUILDER_RELEASE,
+    ...(project.siteRevision ? { siteRevision: project.siteRevision } : {}),
+    ...(project.workspaceId ? { workspaceId: project.workspaceId } : {}),
+    webbyVersion: project.webbyVersion || '0.1.0',
     ...(typeof project.copyOfSite === 'string' ? { copyOfSite: project.copyOfSite } : {}),
     meta: project.meta,
     template: project.template,
     sections: project.sections,
     mediaIndex: getAllMedia().map((m) => ({
+      ...project._mediaFields?.get(m.id),
       id: m.id,
       name: m.name,
       ext: m.ext,
@@ -58,6 +66,7 @@ function migrateMeta(meta) {
   ensureArray(meta, 'admins');
   const map = meta.publicMap;
   meta.publicMap = {
+    ...(map && typeof map === 'object' ? map : {}),
     listed: map?.listed === true,
     links: Array.isArray(map?.links) ? map.links.filter(link => typeof link === 'string') : []
   };
@@ -71,11 +80,8 @@ function migrateMeta(meta) {
     ensureString(admin, 'image', '');
   });
 
-  // Ignore the old placeholder while preserving unrelated metadata.
-  if (meta.network && typeof meta.network === 'object') {
-    delete meta.network.enabled;
-    if (!Object.keys(meta.network).length) delete meta.network;
-  }
+  // Keep retired settings in the private file. They never grant permission
+  // to announce a site or publish its map.
 
   // GitLab
   if (!meta.gitlab || typeof meta.gitlab !== 'object') {
@@ -224,20 +230,37 @@ export function deserializeProject(data) {
   if (!data.schemaVersion) {
     throw new Error('ملف المشروع لا يحتوي على schemaVersion.');
   }
-  if (data.schemaVersion > 1) {
+  if (!Number.isInteger(data.schemaVersion) || data.schemaVersion < 1 ||
+      data.schemaVersion > SCHEMA_VERSION || compareRelease(data.builderRelease) > 0) {
     throw new Error(
-      `إصدار المشروع (${data.schemaVersion}) غير مدعوم في هذه النسخة من Webby.`
+      `إصدار المشروع (${data.builderRelease || data.schemaVersion}) غير مدعوم في هذه النسخة من Webby. استخدم إصداراً متوافقاً.`
     );
   }
+  if (!Array.isArray(data.sections) || !data.meta || typeof data.meta !== 'object' ||
+      Array.isArray(data.meta) || (data.mediaIndex != null && !Array.isArray(data.mediaIndex))) {
+    throw new Error('ملف المشروع غير مكتمل. تحقّق من الأقسام وفهرس الوسائط.');
+  }
 
+  const { schemaVersion, webbyVersion, builderRelease, copyOfSite, meta, template, sections,
+    mediaIndex, pendingPublicationSettings, workspaceId, siteRevision, ...extra } = data;
+  if ((workspaceId != null && !/^[a-f0-9-]{36}$/.test(workspaceId)) ||
+      (siteRevision != null && (!Number.isSafeInteger(siteRevision) || siteRevision < 1))) {
+    throw new Error('بيانات ارتباط المشروع أو رقم نسخة الموقع غير صالحة.');
+  }
   const project = {
-    schemaVersion: data.schemaVersion,
-    webbyVersion: data.webbyVersion || '0.1.0',
-    ...(typeof data.copyOfSite === 'string' ? { copyOfSite: data.copyOfSite } : {}),
-    meta: data.meta || {},
-    template: data.template || 'minimal',
-    sections: Array.isArray(data.sections) ? data.sections : [],
-    _mediaIndex: Array.isArray(data.mediaIndex) ? data.mediaIndex : []
+    builderRelease,
+    workspaceId, siteRevision,
+    _extraFields: extra,
+    _mediaFields: new Map((mediaIndex || []).map(entry => [entry?.id, entry])),
+    _legacyDiscovery: {
+      map: !Object.hasOwn(meta, 'publicMap') || pendingPublicationSettings?.map === true,
+      fingerprint: !Object.hasOwn(meta, 'announcementUrl') || pendingPublicationSettings?.fingerprint === true
+    },
+    schemaVersion,
+    webbyVersion: webbyVersion || '0.1.0',
+    ...(typeof copyOfSite === 'string' ? { copyOfSite } : {}),
+    meta, template: template || 'minimal', sections,
+    _mediaIndex: mediaIndex || []
   };
 
   // ترقية الحقول الناقصة

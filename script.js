@@ -455,6 +455,21 @@
       return target.href;
     }
 
+    const viewerHome = siteHome || (window.frameElement?.id === 'current-site-frame' && window.frameElement.webbyHome);
+    const saveButton = cardDialog.querySelector('.wcm-save');
+    let refreshSave, saveLoading;
+    function prepareSave() {
+      if (!hosted || !viewerHome || !saveButton) return;
+      if (refreshSave) return refreshSave();
+      if (saveLoading) return;
+      saveLoading = import('./webby/src/core/library.js').then(({ initViewerSave, postEntry }) => {
+        const name = cardDialog.querySelector('.wcm-location bdi').textContent;
+        refreshSave = initViewerSave(saveButton, viewerHome, () => active && postEntry(viewerHome.here, {
+          id: active.info.postId, url: shareUrl(active), title: active.info.title, creator: active.info.author
+        }, name, true), notify);
+      }).catch(() => { saveLoading = null; saveButton.hidden = true; });
+    }
+
     function selectLink(url) {
       field.value = url;
       panel.hidden = false;
@@ -509,6 +524,7 @@
         }
       }
       active = item;
+      prepareSave();
       const info = item.info;
       section.textContent = info.section;
       title.textContent = info.title || cardDialog.dataset.defaultTitle;

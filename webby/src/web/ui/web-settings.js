@@ -1,6 +1,7 @@
 // src/web/ui/web-settings.js
 
 import { getUserData, updateUserData } from '../../core/user-data.js';
+import { chooseIndex, disconnectIndex, expandIndex, indexStatus, renewIndex } from '../core/site-index.js';
 
 let modalEl = null;
 
@@ -13,6 +14,7 @@ export async function openWebSettings({ addSite } = {}) {
     addSite();
   } : null;
   await fillValues();
+  showIndexStatus();
   if (typeof modalEl.showModal === 'function') modalEl.showModal();
   else modalEl.setAttribute('open', '');
 }
@@ -49,6 +51,25 @@ function buildModal() {
     </div>
     <div class="ws-body">
       <button id="ws-add-site" class="ws-btn-cancel" type="button" hidden>+ إضافة موقع Webby</button>
+
+      <section class="ws-section ws-index" aria-labelledby="ws-index-title">
+        <h4 class="ws-section-title" id="ws-index-title">مجلد فهرس المواقع · index</h4>
+        <p id="ws-index-status" class="ws-hint" role="status"></p>
+        <p class="ws-hint">اختر مجلداً فارغاً خاصاً بالفهرس، أو افتح فهرس Webby سابقاً.
+          ينسخ Webby دليل المواقع الحالي وتقدّم الاكتشاف وفهارس المنشورات المحفوظة إلى المجلد الفارغ.
+          يتّسع المجلد الجديد لما يصل إلى 10,000 موقع. يمكنك فتح فهرس الإصدار الثاني وتوسيعه لاحقًا.</p>
+        <p class="ws-hint">تبقى الاشتراكات في المتصفح. يحفظ المجلد عناوين المواقع وآخر أربعة فهارس منشورات كاملة.
+          عند قراءة فهرس كامل يبقى لكل موقع سجل مختصر للمنشورات والناشرين، يشمل المعرّفات وأسماء الناشرين وعلامات التغيير. قد تكشف هذه البيانات اهتماماتك.
+          امنح الإذن لموقع موثوق فقط. يستطيع الموقع قراءة ملفات المجلد وتعديلها.
+          أبقِه خارج مجلدات البناء والنشر.</p>
+        <div class="ws-index-actions">
+          <button type="button" id="ws-index-pick" class="ws-btn-cancel" hidden>اختيار مجلد الفهرس</button>
+          <button type="button" id="ws-index-renew" class="ws-btn-cancel" hidden>تجديد الإذن</button>
+          <button type="button" id="ws-index-expand" class="ws-btn-cancel" hidden>توسيع الفهرس</button>
+          <button type="button" id="ws-index-disconnect" class="ws-btn-cancel" hidden>فصل المجلد</button>
+        </div>
+        <p class="ws-hint" id="ws-index-result" aria-live="polite"></p>
+      </section>
 
       <div class="ws-section">
         <h4 class="ws-section-title">Pexels</h4>
@@ -137,6 +158,13 @@ function buildModal() {
   });
 
   attachBlueskyHandlers();
+  modalEl.querySelector('#ws-index-pick').onclick = () => changeIndex(chooseIndex);
+  modalEl.querySelector('#ws-index-renew').onclick = () => changeIndex(renewIndex);
+  modalEl.querySelector('#ws-index-expand').onclick = () => changeIndex(expandIndex);
+  modalEl.querySelector('#ws-index-disconnect').onclick = () => changeIndex(disconnectIndex);
+  window.addEventListener('webby:index-changed', () => {
+    if (modalEl.open) showIndexStatus();
+  });
 
   modalEl.querySelector('#ws-clear-seen').addEventListener('click', () => {
   if (!confirm('مسح سجل المشاهدة بالكامل؟')) return;
@@ -150,9 +178,56 @@ function buildModal() {
 }
 
 /* =========================================================
-   Bluesky handlers
+   Site index folder
    ========================================================= */
 
+let indexRequest = 0;
+async function showIndexStatus() {
+  const request = ++indexRequest;
+  const status = modalEl.querySelector('#ws-index-status');
+  const pick = modalEl.querySelector('#ws-index-pick');
+  const renew = modalEl.querySelector('#ws-index-renew');
+  const disconnect = modalEl.querySelector('#ws-index-disconnect');
+  modalEl.querySelector('#ws-index-result').textContent = '';
+  try {
+    const state = await indexStatus();
+    if (request !== indexRequest) return;
+    pick.hidden = !state.supported;
+    pick.textContent = state.connected ? 'تغيير المجلد' : 'اختيار مجلد الفهرس';
+    renew.hidden = !state.error || !state.supported;
+    modalEl.querySelector('#ws-index-expand').hidden = !state.canExpand || !!state.error;
+    renew.textContent = state.upgrade ? 'ترقية الفهرس' : 'تجديد الإذن';
+    disconnect.hidden = !state.connected;
+    if (!state.connected) {
+      status.textContent = state.supported ? 'التخزين الحالي في المتصفح حتى ' + state.capacity + ' موقعًا. يسري اختيار المجلد فوراً.' :
+        'يُحفظ الفهرس في المتصفح. اختيار مجلد على الجهاز غير متاح هنا.';
+      return;
+    }
+    status.textContent = '📁 ' + state.name + ' · ' + (state.error ||
+      'المواقع ' + state.count + ' من ' + state.capacity.toLocaleString('en-US') + ' · فهارس المنشورات ' + state.catalogs);
+  } catch {
+    if (request === indexRequest) status.textContent = 'تعذّر قراءة إعدادات الفهرس في هذا المتصفح.';
+  }
+}
+
+async function changeIndex(action) {
+  if (action === disconnectIndex && !confirm('سيعود Webby إلى بيانات المتصفح السابقة. ستبقى ملفات المجلد على جهازك. هل تريد الفصل؟')) return;
+  const actions = modalEl.querySelector('.ws-index-actions');
+  const result = modalEl.querySelector('#ws-index-result');
+  actions.inert = true;
+  result.textContent = 'جارٍ فتح الفهرس…';
+  try {
+    await action();
+    await showIndexStatus();
+    result.textContent = action === disconnectIndex ? 'فُصل المجلد دون حذف ملفاته.' :
+      action === expandIndex ? 'اكتمل توسيع الفهرس.' : 'الفهرس مرتبط بهذا الموقع.';
+  } catch (error) {
+    result.textContent = error.name === 'AbortError' ? 'أُلغي الاختيار.' :
+      error.code === 'index_folder' ? error.message : 'تعذّر فتح الفهرس. تحقّق من الإذن والمساحة المتاحة.';
+  } finally { actions.inert = false; }
+}
+
+// Bluesky credentials stay in the browser.
 function attachBlueskyHandlers() {
   const testBtn = modalEl.querySelector('#ws-bsky-test');
   const clearBtn = modalEl.querySelector('#ws-bsky-clear');

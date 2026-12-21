@@ -1,4 +1,5 @@
 // src/web/ui/cards.js
+import { addLinkSave } from './save-actions.js';
 // Web card for search results.
 // Tracks failing thumbnail domains to avoid retrying dead servers.
 
@@ -130,6 +131,7 @@ export function createCard(item, onClick) {
 
   body.appendChild(meta);
   card.appendChild(body);
+  addLinkSave(card, item);
 
   card.addEventListener('click', () => {
     if (onClick) onClick(item);

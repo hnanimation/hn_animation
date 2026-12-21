@@ -9,11 +9,12 @@ import {
 } from '../core/media.js';
 import { downloadBlob } from './html-exporter.js';
 import { buildFeed } from '../core/feed.js';
-import { preparePublication } from './wddp-exporter.js';
+import { preparePublication, publicCreatorIds } from './wddp-exporter.js';
 import { publicationBase } from '../renderer/page-renderer.js';
 import {
   buildSiteManifest,
   buildSiteServiceWorker,
+  shellVersion,
   buildWebbyConfig,
   fetchWebbyFiles,
   stripLiveServerInjection
@@ -30,7 +31,7 @@ export function publicationTarget(meta) {
 }
 
 // Match the working Pages deployment. Keep the pipeline outside public/.
-const GITLAB_PAGES = `deploy-pages:
+export const GITLAB_PAGES = `deploy-pages:
   stage: deploy
   image: alpine:latest
   script:
@@ -124,6 +125,37 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
     throw new Error('JSZip لم يتم تحميله.');
   }
 
+  const zip = new window.JSZip();
+  const { safeName, publication, notify, total } = await buildPublication(project, onProgress,
+    name => siteFolder(zip, name, target));
+  notify('جاري ضغط الملف...', total, total);
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const suffix = target === 'static' ? '' : '-' + target + '-pages';
+  downloadBlob(blob, `${safeName}${suffix}.zip`);
+  await publication.remember();
+  notify('تم!', total, total);
+}
+
+// Both paths produce the same public files. A direct update reuses media
+// Blobs without compressing them or creating an intermediate archive.
+export async function buildFolderFiles(project, onProgress) {
+  const files = new Map();
+  function folder(prefix = '') {
+    return {
+      folder: name => folder(prefix + name + '/'),
+      file(name, content) {
+        const path = prefix + name;
+        if (files.has(path)) throw new Error('اسم ملف نشر مكرر ' + path);
+        files.set(path, content instanceof Blob ? content : new Blob([content]));
+      }
+    };
+  }
+  const { publication } = await buildPublication(project, onProgress, () => folder());
+  return { files, remember: publication.remember };
+}
+
+async function buildPublication(project, onProgress, destination) {
+
   const notify = (phase, current, total) => {
     if (typeof onProgress === 'function') {
       try {
@@ -134,14 +166,12 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
     }
   };
 
-  const zip = new window.JSZip();
-
   const safeName =
     (project.meta?.name || 'website').trim()
       .replace(/[^\p{L}\p{N}_-]+/gu, '_')
       .slice(0, 40) || 'website';
 
-  const root = siteFolder(zip, safeName, target);
+  const root = destination(safeName);
 
   // ===== 1) thumbnails =====
   // ملفات الإصدارات العامة لا تحتوي على فهرس المشروع الخاص أو وسائطه غير المنشورة.
@@ -204,7 +234,8 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
   });
 
   // الخلاصة العامة فقط. يبقى webby-project.json داخل المجلد الخاص أو حزمة .webby.
-  const feed = buildFeed(project, resources);
+  const creatorIds = await publicCreatorIds(project.meta, publicationBase(project.meta));
+  const feed = buildFeed(project, { ...resources, creatorIds });
   root.file('webby-feed.json', JSON.stringify(feed, null, 2));
 
   notify('جاري تجهيز فهرس الموقع العام...', total, total);
@@ -245,10 +276,12 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
   });
   root.file('manifest.json', manifestContent);
 
-  const swContent = buildSiteServiceWorker(pageFiles);
-  root.file('service-worker.js', swContent);
-
-  const configContent = buildWebbyConfig(project, publication.manifest);
+  // Only current, publicly emitted asset paths. No hidden IDs or removal history.
+  const generatedAssets = [
+    logoUrl, bannerUrl, ...avatars.values(), ...usedIds.map(id => getAssetPath(id)),
+    ...Array.from(thumbs.keys(), id => `assets/thumbs/asset_${id}.webp`)
+  ].filter(Boolean);
+  const configContent = buildWebbyConfig(project, publication.manifest, generatedAssets);
   root.file('webby-config.json', configContent);
 
   // ===== 9) نسخ Webby إلى /webby/ =====
@@ -257,6 +290,9 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
   const webbyFiles = await fetchWebbyFiles((current, count) => {
     notify('جاري تجهيز Webby Lite...', current, count);
   });
+
+  const version = await shellVersion(site, webbyFiles, generatedAssets, feed.items);
+  root.file('service-worker.js', buildSiteServiceWorker(pageFiles, version));
 
   const webbyFolder = root.folder('webby');
   for (const [path, content] of webbyFiles) {
@@ -268,12 +304,5 @@ export async function exportAsZip(project, onProgress, target = publicationTarge
     }
   }
 
-  // ===== 10) توليد ZIP =====
-  notify('جاري ضغط الملف...', total, total);
-  const blob = await zip.generateAsync({ type: 'blob' });
-  const suffix = target === 'static' ? '' : '-' + target + '-pages';
-  downloadBlob(blob, `${safeName}${suffix}.zip`);
-  await publication.remember();
-
-  notify('تم!', total, total);
+  return { safeName, publication, notify, total };
 }

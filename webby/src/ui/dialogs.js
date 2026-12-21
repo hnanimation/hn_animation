@@ -232,7 +232,42 @@ export function showSyncDialog({ summary, onExport, onImport }) {
   });
 }
 
-export function choosePublicationTarget({ address, suggested }) {
+export function chooseSaveMode({ name, location, legacy, portable, creating }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'modal export-target save-mode';
+  dialog.dir = 'rtl';
+  dialog.setAttribute('aria-labelledby', 'save-mode-title');
+  dialog.innerHTML = `
+    <form method="dialog">
+      <h2 id="save-mode-title">حفظ الموقع</h2>
+      <p class="save-location"><bdi>${escapeHtml(location || name)}</bdi></p>
+      <button class="save-option" value="offline" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
+        <span><strong>حفظ أوفلاين للتحرير</strong>
+        <small>${portable ? 'حزمة .webby' : legacy ? 'مشروعك الخاص' : 'مجلد Offline'} مع كل الوسائط والمحتوى المخفي.</small></span>
+      </button>
+      <button class="save-option" value="online">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/></svg>
+        <span><strong>حفظ أونلاين للنشر</strong>
+        <small>يحفظ التحرير أولاً ثم يجهّز ${portable ? 'ملف ZIP' : legacy ? 'ملفات النشر' : 'مجلد Online'} بالمحتوى العام فقط.</small></span>
+      </button>
+      ${legacy ? '<label><input type="checkbox" name="unify"><span>جمع النسختين في مجلد جديد<small>يصبح مجلد العمل الأساسي وتبقى الملفات القديمة في مكانها.</small></span></label>' : ''}
+      <p class="save-hint">${creating ? 'اختر مكانًا خارج مستودع النشر لإنشاء مجلد المشروع. ' : ''}الرفع إلى الاستضافة يدوي. ارفع ملفات النشر فقط.</p>
+      <div class="modal-actions"><button value="cancel">إلغاء</button></div>
+    </form>`;
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.onclose = () => {
+      const mode = dialog.returnValue;
+      const unify = !!dialog.querySelector('[name="unify"]')?.checked;
+      dialog.remove();
+      resolve(['offline', 'online'].includes(mode) ? { mode, unify } : null);
+    };
+    dialog.showModal();
+  });
+}
+
+export function choosePublicationTarget({ address, suggested }, folder = false) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'modal export-target';
@@ -255,12 +290,12 @@ export function choosePublicationTarget({ address, suggested }) {
         <label>
           <input type="radio" name="hosting" value="static">
           <span><strong>استضافة عامة</strong>
-            <small>مجلد باسم الموقع. ارفع محتوياته إلى مسار النشر.</small></span>
+            <small>${folder ? 'ارفع محتويات Online إلى مسار النشر.' : 'مجلد باسم الموقع. ارفع محتوياته إلى مسار النشر.'}</small></span>
         </label>
         <p class="export-hint" role="status"></p>
         <div class="modal-actions">
           <button type="button" class="cancel">إلغاء</button>
-          <button type="submit" value="download" class="ok">تنزيل ZIP</button>
+          <button type="submit" value="download" class="ok">${folder ? 'متابعة' : 'تنزيل ZIP'}</button>
         </div>
       </form>
     `;
@@ -275,7 +310,7 @@ export function choosePublicationTarget({ address, suggested }) {
         ? 'لم يُحدّد رابط صالح للموقع. أضفه في الإعدادات قبل النشر.'
         : mismatch ? 'اخترت استضافة مختلفة عن الرابط أعلاه. تغيير الحزمة لا يغيّر رابط الموقع.'
         : options.value === 'gitlab' ? 'راجع ملف النشر قبل استبداله إذا كان لديك إعداد مخصّص.'
-        : 'سيُنزَّل الملف على جهازك لتقوم برفعه بنفسك.';
+        : folder ? 'ستُجهّز الملفات محلياً داخل Online.' : 'سيُنزَّل الملف على جهازك لتقوم برفعه بنفسك.';
     };
     updateHint();
     dialog.addEventListener('change', updateHint);

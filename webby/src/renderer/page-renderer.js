@@ -276,6 +276,9 @@ function buildModals(meta) {
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
     </button>
     <div class="wcm-location"><bdi>${escapeHtml(meta.name || '')}</bdi><bdi class="wcm-section"></bdi></div>
+    <button class="wcm-action wcm-save" type="button" aria-label="حفظ في المفضلة" hidden>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>
+    </button>
     <button class="wcm-action wcm-share" type="button" aria-label="${share}" title="${share}" aria-controls="wcm-link-panel">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
       <span>${share}</span>
@@ -1018,6 +1021,7 @@ dialog.wcm::backdrop {
   cursor: pointer;
 }
 .wcm-action:hover { background: var(--muted-border); }
+.wcm-save[aria-pressed=true] svg { color: var(--author); fill: currentColor; }
 #wcm-link-panel {
   display: flex;
   align-items: center;

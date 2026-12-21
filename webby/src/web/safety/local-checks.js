@@ -225,7 +225,9 @@ async function fetchJson(target, signal, descriptor) {
     if (!response.ok) {
       response.body?.cancel().catch(() => {});
       throw new SourceError('http', 'WDDP HTTP ' + response.status, {
-        status: response.status, retryAfter: response.headers.get('Retry-After')
+        status: response.status, retryAfter: response.headers.get('Retry-After'),
+        quotaExhausted: response.headers.get('X-RateLimit-Remaining') === '0',
+        quotaReset: response.headers.get('X-RateLimit-Reset')
       });
     }
     return await readJson(response, descriptor ? 128 * 1024 : 8 * 1024 * 1024);

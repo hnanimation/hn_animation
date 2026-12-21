@@ -1,4 +1,5 @@
 import { serializeProject, deserializeProject } from '../core/project-serializer.js';
+import { WORKSPACE, ONLINE, readWorkspace, attachWorkspace } from './workspace.js';
 import { getAllMedia, replaceMedia } from '../core/media.js';
 import { downloadBlob } from '../exporter/html-exporter.js';
 import {
@@ -36,6 +37,7 @@ export async function saveProjectAsBundle(project) {
     : null;
   const zip = new window.JSZip();
   const data = serializeProject(project);
+  delete data.workspaceId;
   zip.file(PROJECT_FILE, JSON.stringify(data, null, 2));
 
   const mediaFolder = zip.folder(MEDIA_FOLDER);
@@ -56,6 +58,7 @@ export async function saveProjectAsBundle(project) {
 
 export function saveProjectAsJson(project) {
   const data = serializeProject(project);
+  delete data.workspaceId;
   const blob = new Blob([JSON.stringify(data, null, 2)], {
     type: 'application/json;charset=utf-8'
   });
@@ -67,6 +70,11 @@ export function saveProjectAsJson(project) {
 
 // نربط الملف الذي قُرئ فعلاً بالمجلد الذي يحتويه، حتى عند اختيار المجلد الأب.
 const openedFolders = new WeakMap();
+const imported = new WeakSet();
+
+export function hasProjectSource(project) {
+  return openedFolders.has(project) || imported.has(project);
+}
 
 export function projectFolder(project) {
   return openedFolders.get(project)?.handle || null;
@@ -105,16 +113,21 @@ async function loadMedia(project, readBlob, { allowMissing = false, onMissing } 
     const message = `هناك ${missing.length} ملف وسائط غير متاح، منها ${missing.slice(0, 3).join('، ')}.`;
     if (!allowMissing) throw new Error(message);
     if (onMissing && !(await onMissing(message))) return null;
+    project._missingMedia = missing;
   }
   // لا نتخلّى عن وسائط المشروع السابق حتى تكتمل القراءة.
   replaceMedia(records);
   delete project._mediaIndex;
+  imported.add(project);
   return project;
 }
 
 export async function openProjectFromFile(file, options = {}) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.json')) {
+    if (['webby-config.json','webby-feed.json','wddp.json','manifest.json'].includes(name)) {
+      throw new Error('هذا ملف نشر عام. افتح مجلد التحرير الذي يحتوي على webby-project.json ووسائطه.');
+    }
     const project = readProject(await file.text());
     return loadMedia(project, () => null, { ...options, allowMissing: true });
   }
@@ -127,7 +140,7 @@ export async function openProjectFromFile(file, options = {}) {
   if (manifests.length !== 1) {
     throw new Error(manifests.length
       ? 'الحزمة تحتوي على عدة مشاريع. افتح مجلد المشروع المطلوب.'
-      : 'لا يوجد مشروع قابل للتحرير في هذه الحزمة. افتح النسخة الخاصة بصيغة .webby.');
+      : 'لا تحتوي هذه الحزمة على ملف التحرير. افتح مجلد المشروع الخاص أو حزمة .webby. لتحديث النسخة المنشورة اختر مجلد النشر من زر «تحديث الموقع».');
   }
   const manifest = manifests[0];
   const prefix = manifest.name.slice(0, -PROJECT_FILE.length);
@@ -141,45 +154,96 @@ export async function openProjectFromFile(file, options = {}) {
   }, { ...options, allowMissing: legacySite });
 }
 
-async function findProjectDir(dir) {
-  if (await fileExists(dir, PROJECT_FILE)) return dir;
-  let match = null;
-  for await (const [, child] of dir.entries()) {
-    if (child.kind !== 'directory' || !await fileExists(child, PROJECT_FILE)) continue;
-    if (match) throw new Error('يوجد أكثر من مشروع هنا. اختر مجلد المشروع المطلوب مباشرةً.');
-    match = child;
+async function publicFiles(dir) {
+  return await fileExists(dir, 'webby-config.json') ||
+    (await fileExists(dir, 'index.html') && await fileExists(dir, 'webby-feed.json'));
+}
+
+async function inspectRoot(dir) {
+  if (await fileExists(dir, WORKSPACE)) {
+    const workspace = await readWorkspace(dir);
+    return { kind: 'workspace', handle: dir, workspace };
   }
-  if (!match) throw new Error(`لم يُعثر على ${PROJECT_FILE} في هذا المجلد.`);
+  const privateFile = await fileExists(dir, PROJECT_FILE);
+  const direct = await publicFiles(dir);
+  const child = !direct && await getFolder(dir, 'public');
+  const nested = child && await publicFiles(child);
+  if (privateFile) return { kind: direct || nested ? 'mixed' : 'project', handle: dir };
+  if (direct || nested) {
+    const root = nested ? child : dir;
+    if (await fileExists(root, PROJECT_FILE)) return { kind: 'mixed', handle: root };
+    return { kind: 'publication', handle: dir, root, nested: !!nested };
+  }
+  return null;
+}
+
+export async function inspectFolder(dir) {
+  const direct = await inspectRoot(dir);
+  if (direct) return direct;
+  let match = null;
+  for await (const [name, child] of dir.entries()) {
+    if (child.kind !== 'directory' || name.startsWith('.') || name === 'node_modules') continue;
+    const candidate = await inspectRoot(child);
+    if (!candidate) continue;
+    if (match) throw new Error('يوجد أكثر من مشروع أو موقع هنا. اختر مجلد الموقع المطلوب مباشرةً.');
+    match = candidate;
+  }
+  if (!match) throw new Error('اختر مجلد التحرير الذي يحتوي على webby-project.json ومجلد media، أو مجلد النشر الذي يحتوي على webby-config.json. لفتح حزمة اختر «ملف مشروع» من «فتح».');
   return match;
 }
 
 export async function openProjectFromFolder(dir, options = {}) {
-  const handle = options.exact ? dir : await findProjectDir(dir);
+  const found = options.exact ? await inspectRoot(dir) : await inspectFolder(dir);
+  if (!found || found.kind === 'publication') {
+    throw new Error('هذا مجلد نشر. اختر مشروع التحرير المطابق، ثم استخدم «تحديث الموقع» لتحديث المجلد العام.');
+  }
+  const handle = found.workspace?.offline || found.handle;
   const text = await readFileText(handle, PROJECT_FILE);
   const project = readProject(text);
   if (options.accept && !options.accept(project)) return null;
+  await attachWorkspace(project, handle, found.workspace);
 
   const media = await getFolder(handle, MEDIA_FOLDER);
-  const legacySite = !media && await fileExists(handle, 'index.html');
-  const source = media || await getFolder(handle, 'assets');
-  const files = new Set(source ? await listFiles(source) : []);
+  const legacySite = found.kind === 'mixed' || (!media && await fileExists(handle, 'index.html'));
+  if (found.workspace && (legacySite || await publicFiles(handle))) {
+    throw new Error('توجد ملفات نشر داخل مجلد التحرير. افصل النسختين أولاً.');
+  }
+  const assets = legacySite || !media ? await getFolder(handle, 'assets') : null;
+  const files = new Set(media ? await listFiles(media) : []);
+  const originals = new Set(assets ? await listFiles(assets) : []);
   const modified = new Map();
   const loaded = await loadMedia(project, async ({ filename }) => {
-    if (!files.has(filename)) return null;
+    const source = files.has(filename) ? media : originals.has(filename) ? assets : null;
+    if (!source) return null;
     const file = await (await source.getFileHandle(filename)).getFile();
     modified.set(filename, file.lastModified);
     // لا تعتمد على بقاء الملف على القرص دون تغيير بعد فتحه.
     return new Blob([await file.arrayBuffer()], { type: file.type });
   }, { ...options, allowMissing: legacySite });
-  if (loaded && !legacySite) openedFolders.set(loaded, { handle, text, modified });
+  if (loaded && !legacySite && !(assets && !media)) {
+    openedFolders.set(loaded, { handle, text, modified, content: contentKey(serializeProject(loaded)) });
+  }
   return loaded;
+}
+
+export async function verifyProjectSource(project) {
+  if (project._missingMedia?.length) throw new Error('لا يمكن تحديث الموقع قبل استعادة الوسائط المفقودة وفتح المشروع مجدداً.');
+  const current = openedFolders.get(project);
+  if (!current) return;
+  const { handle, text, modified } = current;
+  if (await readFileText(handle, PROJECT_FILE) !== text) throw new Error('تغيّر ملف المشروع. أعد فتحه قبل التحديث.');
+  const folder = await getFolder(handle, MEDIA_FOLDER);
+  for (const [filename, time] of modified) {
+    const file = folder && await (await folder.getFileHandle(filename)).getFile();
+    if (!file || file.lastModified !== time) throw new Error('تغيّرت وسائط المشروع. أعد فتحه قبل التحديث.');
+  }
 }
 
 /* ============ حفظ مجلد المشروع الخاص ============ */
 
 // قد تترك محاولة حفظ منقطعة ملفاً كاملاً قبل تحديث الفهرس.
 // نقارن على دفعات كي لا نحمّل مقطع فيديو كاملاً مرتين في الذاكرة.
-async function sameContents(file, blob) {
+export async function sameContents(file, blob) {
   if (file.size !== blob.size) return false;
   const step = 1024 * 1024;
   for (let offset = 0; offset < file.size; offset += step) {
@@ -193,7 +257,17 @@ async function sameContents(file, blob) {
   return true;
 }
 
-export async function saveProjectToFolder(project, handle) {
+// Upgrading Webby alone is independent of editing the owner's site.
+function contentKey({ builderRelease, siteRevision, workspaceId, pendingPublicationSettings, ...content }) {
+  return JSON.stringify(content);
+}
+
+export async function saveProjectToFolder(project, handle, migratedFrom = null) {
+  const publicDir = await getFolder(handle, 'public');
+  if (handle.name === ONLINE || await fileExists(handle, WORKSPACE) || await getFolder(handle, '.git') ||
+      await fileExists(handle, '.gitlab-ci.yml') || await publicFiles(handle) || (publicDir && await publicFiles(publicDir))) {
+    throw new Error('هذا مجلد نشر أو مستودع. لحماية المحتوى المخفي احفظ مشروعك في مجلد خاص منفصل. لتحديث ملفات الموقع استخدم «تحديث الموقع».');
+  }
   const current = openedFolders.get(project);
   const same = current?.handle === handle;
   const previous = await fileExists(handle, PROJECT_FILE)
@@ -203,11 +277,12 @@ export async function saveProjectToFolder(project, handle) {
       ? 'تغيّرت نسخة المشروع على القرص. استخدم «حفظ باسم» في مجلد آخر لحماية النسختين.'
       : 'المجلد يحتوي على مشروع آخر. اختر مجلداً جديداً أو افتح المشروع الموجود.');
   }
-  if (await fileExists(handle, 'index.html') && await fileExists(handle, 'webby-config.json')) {
-    throw new Error('هذا مجلد نشر عام. اختر مجلداً خاصاً لحفظ المشروع.');
-  }
-
-  const snapshot = serializeProject(project);
+  const snapshot = serializeProject({ ...project, siteRevision: project.siteRevision || 1 });
+  const content = contentKey(snapshot);
+  const baseline = migratedFrom ? openedFolders.get(migratedFrom) : same && current;
+  snapshot.siteRevision = (project.siteRevision || 0) +
+    (!project.siteRevision || (baseline && baseline.content !== content) ? 1 : 0);
+  if (!Number.isSafeInteger(snapshot.siteRevision)) throw new Error('تعذّر تحديث رقم نسخة الموقع.');
   const text = JSON.stringify(snapshot, null, 2);
   const media = new Map(getAllMedia().map(m => [m.id, m.blob]));
   const folder = await getOrCreateFolder(handle, MEDIA_FOLDER);
@@ -242,8 +317,9 @@ export async function saveProjectToFolder(project, handle) {
   if (latest !== previous) {
     throw new Error('تغيّر المشروع أثناء الحفظ. استخدم «حفظ باسم» في مجلد مستقل.');
   }
-  await writeFile(handle, PROJECT_FILE, text);
-  openedFolders.set(project, { handle, text, modified });
+  if (text !== previous) await writeFile(handle, PROJECT_FILE, text);
+  project.builderRelease = snapshot.builderRelease;
+  project.siteRevision = snapshot.siteRevision;
+  openedFolders.set(project, { handle, text, modified, content });
   return true;
 }
-

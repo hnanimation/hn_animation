@@ -63,6 +63,10 @@ async function readChanges(site, previous, manifest, signal) {
   if (!Array.isArray(delta.changes) || delta.changes.some(change => !change)) return null;
   const items = applyDelta(previous, delta, manifest);
   if (items?.length !== manifest.capabilities.catalog.total_items) return null;
+  // Even a matching count can mask an invalid order or a duplicate ID.
+  // Fall back to an independently validated full catalog, never half a delta.
+  try { checkItems(items, items.length, site); }
+  catch { return null; }
   return items;
 }
 

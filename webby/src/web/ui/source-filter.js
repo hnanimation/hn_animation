@@ -1,6 +1,7 @@
 import { getAll } from '../core/registry.js';
 import {
   getUserData,
+  updateUserData,
   getSourceFilters,
   setSourceEnabled,
   setAllSourcesEnabled
@@ -9,10 +10,12 @@ import {
 const DROPDOWN_ID = 'webby-source-dropdown';
 let delegateAttached = false;
 let currentBtn = null;
+const feeds = new WeakMap();
 
-export function initSourceFilter(container) {
+export function initSourceFilter(container, feed) {
   const btn = container.querySelector('.web-source-filter-btn');
   if (!btn) return;
+  if (feed) feeds.set(btn, feed);
 
   // ضمان وجود dropdown في body
   if (!document.getElementById(DROPDOWN_ID)) {
@@ -131,6 +134,11 @@ export function closeDropdown() {
 function buildContent(dropdown) {
   const all = getAll();
   const filters = getSourceFilters();
+  const feed = feeds.get(currentBtn);
+  const solo = feed && filters['web-external'] === false;
+  const webby = { id: 'webby', name: 'Webby' };
+  if (feed) all.unshift(webby);
+  const checked = c => (!solo || c === webby) && filters[c.id] !== false;
   const data = getUserData();
   const apiKeys = data.api_keys || {};
 
@@ -140,9 +148,7 @@ function buildContent(dropdown) {
     return Boolean(key && String(key).trim());
   });
 
-  const enabledCount = readySources.filter(
-    (c) => filters[c.id] !== false
-  ).length;
+  const enabledCount = readySources.filter(checked).length;
   const allEnabled = enabledCount === readySources.length;
   const someEnabled = enabledCount > 0 && enabledCount < readySources.length;
 
@@ -159,6 +165,7 @@ function buildContent(dropdown) {
   allCb.addEventListener('change', (e) => {
     e.stopPropagation();
     const ids = readySources.map((c) => c.id);
+    if (solo) setSourceEnabled('web-external', true);
     setAllSourcesEnabled(ids, allCb.checked);
     dispatchChange();
     buildContent(dropdown);
@@ -196,15 +203,19 @@ function buildContent(dropdown) {
   all.forEach((c) => {
     const row = document.createElement('label');
     row.className = 'wsd-row';
+    row.dataset.source = c.id;
 
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.disabled = !readySources.includes(c);
-    cb.checked = filters[c.id] !== false;
+    cb.disabled = !readySources.includes(c) || (solo && c !== webby);
+    cb.checked = checked(c);
+    cb.setAttribute('aria-label', c.name);
     cb.addEventListener('change', (e) => {
       e.stopPropagation();
+      if (solo) setSourceEnabled('web-external', true);
       setSourceEnabled(c.id, cb.checked);
-      dispatchChange();
+      if (solo) window.dispatchEvent(new CustomEvent('webby:feed-filter'));
+      else dispatchChange(c === webby);
       buildContent(dropdown);
     });
 
@@ -239,7 +250,7 @@ function buildContent(dropdown) {
     if (!readySources.includes(c)) {
       statusSpan.textContent = c.keyRequired ? 'يحتاج مفتاح' : '—';
       statusSpan.classList.add('missing');
-    } else if (filters[c.id] === false) {
+    } else if (!checked(c)) {
       statusSpan.textContent = 'معطّل';
       statusSpan.classList.add('off');
     } else {
@@ -250,6 +261,32 @@ function buildContent(dropdown) {
     row.appendChild(cb);
     row.appendChild(nameSpan);
     row.appendChild(statusSpan);
+
+    if (c === webby) {
+      // Webby is a feed, not a search connector. It has no search quota or seen history.
+      const wrap = document.createElement('div');
+      wrap.className = 'wsd-webby';
+      const only = document.createElement('button');
+      only.type = 'button';
+      only.textContent = solo ? 'استعادة' : 'فقط';
+      only.setAttribute('aria-pressed', String(!!solo));
+      only.title = solo ? 'استعادة المصادر السابقة' : 'عرض Webby فقط';
+      only.onclick = event => {
+        event.stopPropagation();
+        const next = getSourceFilters();
+        delete next.webby;
+        if (solo) delete next['web-external'];
+        else next['web-external'] = false;
+        updateUserData({ source_filters: next });
+        window.dispatchEvent(new CustomEvent('webby:feed-filter'));
+        buildContent(dropdown);
+      };
+      nameSpan.append(countSpan);
+      wrap.append(row, only);
+      dropdown.append(wrap);
+      showFeedCounts(dropdown, feed);
+      return;
+    }
 
     /* ===== Per-source clear seen button ===== */
     const clearSrcBtn = document.createElement('button');
@@ -273,8 +310,21 @@ function buildContent(dropdown) {
   });
 }
 
-function dispatchChange() {
-  window.dispatchEvent(new CustomEvent('webby:sources-changed'));
+function showFeedCounts(dropdown, feed) {
+  const badge = dropdown.querySelector('.wsd-webby .wsd-count');
+  if (!badge || !feed) return;
+  const { sites, posts, loading } = feed.counts();
+  badge.classList.remove('loading');
+  badge.textContent = loading ? 'جارٍ القراءة…' : 'المواقع ' + sites + ' · المنشورات ' + posts;
+  badge.title = 'آخر دفعة مقروءة من خلاصات Webby';
+}
+
+window.addEventListener('webby:feed-counts', () => {
+  if (currentBtn) showFeedCounts(document.getElementById(DROPDOWN_ID), feeds.get(currentBtn));
+});
+
+function dispatchChange(feedOnly = false) {
+  window.dispatchEvent(new CustomEvent(feedOnly ? 'webby:feed-visibility' : 'webby:sources-changed'));
 }
 
 window.addEventListener('webby:counts-updated', (e) => {

@@ -2,13 +2,20 @@ export function isFsAccessSupported() {
   return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 }
 
-export async function pickFolder() {
+export async function pickFolder(id = 'webby-project', mode = 'readwrite') {
   if (!isFsAccessSupported()) {
     throw new Error(
       'متصفحك لا يدعم الوصول المباشر إلى المجلدات. استخدم Chrome أو Edge.'
     );
   }
-  return await window.showDirectoryPicker({ mode: 'readwrite' });
+  try {
+    return await window.showDirectoryPicker({ id, mode });
+  } catch (err) {
+    if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
+      throw new Error('لم يسمح المتصفح بفتح المجلد. افتح أداة البناء مباشرة في نافذة آمنة، ثم اختر المجلد واسمح بالوصول.');
+    }
+    throw err;
+  }
 }
 
 export async function writeFile(dirHandle, filename, contents) {

@@ -2,6 +2,10 @@ import { attachSearchHistory } from '../web/ui/search-history.js';
 import { attachIntentPicker } from '../web/ui/intent-picker.js';
 import { addSearchHistory, getSearchHistory } from '../core/user-data.js';
 import { initReaderHome } from '../core/site-home.js';
+import { initLibrary } from '../web/ui/library.js';
+import { initSiteUpdate } from './site-update.js';
+import { checkDestination } from '../fs/site-update.js';
+import { backupProfile, changeHome, importProfile, takeProfileHint } from './personal-profile.js';
 import { inspectSite, publicationAddress, savedSites } from '../web/core/webby-sites.js';
 import { requireCatalog } from '../web/safety/local-checks.js';
 import { initWebView, showWebView, runSearch as runSearchFromWebView, clearWebFeed, removeFeedPool } from '../web/ui/view.js';
@@ -15,7 +19,11 @@ import { exportAsZip, publicationTarget } from '../exporter/zip-exporter.js';
 import { renderSectionEditor } from '../editor/content-editor.js';
 import { renderMediaManager } from '../editor/media-manager.js';
 import { renderSettingsEditor } from '../editor/settings-editor.js';
-import { showConfirm, showPrompt, showSelect, askBeforeSwitch, choosePublicationTarget } from './dialogs.js';
+import { showConfirm, showPrompt, showSelect, askBeforeSwitch, choosePublicationTarget, chooseSaveMode } from './dialogs.js';
+import {
+  workspaceName, workspaceOf, createWorkspace, attachWorkspace,
+  readWorkspace, recordWorkspace, verifyWorkspace
+} from '../fs/workspace.js';
 import { showProgress } from './progress.js';
 import { fillIcons, getIcon } from './icons.js';
 import {
@@ -24,7 +32,8 @@ import {
   openProjectFromFile,
   saveProjectToFolder,
   openProjectFromFolder,
-  projectFolder
+  projectFolder,
+  inspectFolder
 } from '../fs/project-io.js';
 import { pickFolder, isFsAccessSupported } from '../fs/file-system-access.js';
 import { saveHandle, loadHandle, ensurePermission, siteAddress } from '../fs/handle-store.js';
@@ -132,6 +141,10 @@ export function initApp(root) {
           <nav id="tool-list">
             <button id="tool-settings">الإعدادات</button>
             <button id="tool-media">الوسائط</button>
+            <button type="button" id="tool-update" aria-describedby="update-state">
+              <span>تحديث الموقع</span><small dir="ltr"></small>
+            </button>
+            <div id="update-state" role="status" dir="auto"></div>
           </nav>
         </aside>
 
@@ -163,14 +176,7 @@ export function initApp(root) {
         </section>
       </div>
 
-      <div class="view" data-view="bookmarks">
-        <div class="view-placeholder">
-          <span class="view-placeholder-icon" data-icon="bookmark" data-icon-size="48"></span>
-          <h2>مفضلة</h2>
-          <p>المواقع التي وضعت عليها علامة + فيدزها.</p>
-          <p class="placeholder-hint">سيُبنى في المرحلة 4.</p>
-        </div>
-      </div>
+      <div class="view" data-view="bookmarks"></div>
     </main>
 
     <nav class="bottom-bar">
@@ -202,23 +208,29 @@ export function initApp(root) {
   fillIcons(root);
 
   const home = initReaderHome(root);
+  const library = initLibrary(root.querySelector('.view[data-view="bookmarks"]'), () => setView('web'));
+  const incomingProfile = home && takeProfileHint(home);
   if (home) {
     root.querySelector('.wb-home-set').onclick = () => projectAction(async () => {
       const choices = [
         { value: 'auto', label: 'تلقائي · أول موقع في الجلسة' },
         { value: home.here, label: 'هذا الموقع · ' + home.here },
         ...savedSites().filter(s => s.url !== home.here).map(s => ({ value: s.url, label: s.url })),
-        { value: 'manual', label: 'إدخال رابط موقع Webby آخر…' }
+        { value: 'manual', label: 'إدخال رابط موقع Webby آخر…' },
+        ...(home.home === home.here ? [{value:'backup', label:'حفظ نسخة من بصمتي الشخصية…'}] : []),
+        {value:'restore', label:'استعادة بصمتي واعتماد هذا الموقع…'}
       ];
       if (home.pinned && !choices.some(o => o.value === home.pinned)) {
         choices.splice(1, 0, { value: home.pinned, label: home.pinned });
       }
       const active = home.pinned || 'auto';
       choices.unshift(...choices.splice(choices.findIndex(o => o.value === active), 1));
-      const choice = await showSelect('اختيار الأساسي للاكتشاف والمفضلة والنشر. يُحفظ اختيارك في هذا الموقع على هذا المتصفح فقط.', choices);
+      const choice = await showSelect('اختر موقعك الأساسي أو احفظ بصمتك واستعدها. يُحفظ اختيار الأساسي في هذا الموقع على هذا المتصفح فقط.', choices);
       if (!choice || choice === active) return;
       if (choice === 'auto') return home.save('');
-      if (choice === home.here) return home.save(home.here);
+      if (choice === 'backup') return backupProfile(home);
+      if (choice === 'restore') return importProfile(home);
+      if (choice === home.here) return changeHome(home, home.here, isDirty);
       const input = choice === 'manual' ? await showPrompt('رابط موقعك الأساسي', home.home) : choice;
       if (!input) return;
       const address = publicationAddress(input);
@@ -229,10 +241,9 @@ export function initApp(root) {
           const { manifest } = await inspectSite(input);
           requireCatalog(manifest);
         } finally { progress.close(); }
-        if (!await showConfirm('سيُفتح اكتشافي والمفضلة والنشر في ' + address, 'اعتماد الموقع')) return;
       }
-      home.save(address);
-    });
+      await changeHome(home, address, isDirty);
+    }).finally(() => library.homeChanged());
   }
 
   /* ===== Publish Tabs (mobile) ===== */
@@ -510,7 +521,8 @@ export function initApp(root) {
 }
 
   function updateFolderStatus() {
-    const linkedFolderHandle = projectFolder(getCurrentProject());
+    const project = getCurrentProject();
+    const linkedFolderHandle = workspaceOf(project)?.root || projectFolder(project);
     if (linkedFolderHandle) {
       folderStatus.textContent = `📁 ${linkedFolderHandle.name}`;
       folderStatus.classList.add('linked');
@@ -536,11 +548,12 @@ export function initApp(root) {
     }
   }
 
-  async function rememberProject(project) {
+  async function rememberProject(project, replaced) {
     const handle = projectFolder(project);
     if (!handle) return;
     try {
       await saveHandle(handle, project.meta.link, {
+        replaced,
         copy: project.copyOfSite === siteAddress(project.meta.link)
       });
       const site = siteAddress(project.meta.link);
@@ -561,6 +574,7 @@ export function initApp(root) {
     setPublishTab('sidebar');
     if (unsaved) markDirty();
     else markClean();
+    updater.changed(project);
   }
 
   async function restoreLinkedFolder() {
@@ -570,8 +584,8 @@ export function initApp(root) {
       if (!saved) return;
       const { handle, site } = saved;
       if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
-        // The link still exists. Suppress the invitation without accessing the folder.
-        linkedHere = !!site && (!home || home.here === site);
+        // A remembered path without permission is not an open editing project.
+        linkedHere = false;
         folderStatus.textContent = 'استخدم «فتح» للسماح بقراءة مجلد المشروع';
         return;
       }
@@ -581,7 +595,7 @@ export function initApp(root) {
         accept: p => siteAddress(p.meta.link) === site && p.copyOfSite !== site,
         onMissing: () => false
       });
-      if (project) {
+      if (project && projectFolder(project)) {
         linkedHere = !!site && (!home || home.here === site);
         showProject(project);
       }
@@ -619,6 +633,7 @@ export function initApp(root) {
       if (root.dataset.currentView !== 'thisweb' || thiswebContent.firstElementChild) return;
       const frame = document.createElement('iframe');
       frame.id = 'current-site-frame';
+      frame.webbyHome = home;
       frame.title = 'الموقع الحالي';
       frame.src = new URL('index.html', home.here).href;
       frame.allowFullscreen = true;
@@ -811,6 +826,7 @@ export function initApp(root) {
 
     currentView = viewName;
     root.dataset.currentView = viewName;
+    if (viewName !== 'bookmarks') library.hide();
     const adding = viewName === 'web';
     if (!adding) feedback.textContent = '';
     topbarSearchBtn.title = adding ? 'إضافة اهتمام' : 'بحث';
@@ -844,6 +860,7 @@ export function initApp(root) {
       renderThisWeb();
       showSiteWelcome();
     }
+    if (viewName === 'bookmarks') library.show();
 
     if (viewName === 'web') {
       const webRoot = document.getElementById('web-view-root');
@@ -1089,17 +1106,33 @@ export function initApp(root) {
   }
 
   /* ===== حفظ المشروع والتبديل بين المشاريع ===== */
-  async function saveCurrent({ as = false, switching = false } = {}) {
+  async function saveCurrent({ as = false, switching = false, update = false, settingsOnly = false } = {}) {
     const project = getCurrentProject();
     const active = projectFolder(project);
-    let choice = (active || (!bundleMode && isFsAccessSupported())) ? 'folder' : 'bundle';
+    const current = workspaceOf(project);
+    const portable = !isFsAccessSupported();
+    const legacy = !!active && !project.workspaceId;
+    let choice = portable ? 'bundle' : 'folder';
+    let online = update, migrate = false;
     if (as) {
       const options = [];
-      if (isFsAccessSupported()) options.push({ value: 'folder', label: 'مجلد مستقل على الجهاز' });
+      if (!portable) {
+        options.push({ value: 'folder', label: 'نسخة مستقلة في مجلد جديد للتحرير والنشر' });
+        if (active && !current) options.push({ value: 'migrate', label: 'جمع النسختين في مجلد جديد واعتماده للتحرير مع إبقاء الأصل' });
+      }
       options.push({ value: 'bundle', label: 'حزمة .webby مع الوسائط' });
       options.push({ value: 'json', label: 'تصدير .json فقط دون الوسائط' });
       choice = await showSelect('حفظ باسم', options);
       if (!choice) return false;
+      if (choice === 'migrate') { migrate = true; choice = 'folder'; }
+    } else if (!update && !settingsOnly) {
+      const selected = await chooseSaveMode({
+        name: project.meta.name, legacy, portable, creating: !active && !portable,
+        location: current?.root.name || active?.name || (!portable && workspaceName(project.meta.name))
+      });
+      if (!selected) return false;
+      online = selected.mode === 'online';
+      migrate = selected.unify;
     }
     if (choice === 'json') {
       // لا يُغني تصدير البيانات وحدها عن حفظ المشروع ووسائطه.
@@ -1109,11 +1142,46 @@ export function initApp(root) {
 
     const site = siteAddress(project.meta.link);
     // لا ننقل الارتباط قبل نجاح الكتابة. تظل النسخة الأصلية كما هي عند الإلغاء.
-    const target = as && active ? { ...project, copyOfSite: site } : project;
+    let target = as && active && !migrate ? { ...project, copyOfSite: site } : project;
     if (choice === 'folder') {
-      const folder = !as && active ? active : await pickFolder();
-      if (!(await ensurePermission(folder))) throw new Error('لم يُمنح إذن الحفظ في المجلد.');
-      await saveProjectToFolder(target, folder);
+      if (project._missingMedia?.length) throw new Error('استعد الوسائط المفقودة قبل حفظ مجلد المشروع.');
+      const creating = as || migrate || !active;
+      let ws = current;
+      if (creating) {
+        let name = workspaceName(project.meta.name);
+        if (as && !migrate) {
+          const label = await showPrompt('اسم مجلد النسخة الجديدة', project.meta.name + ' - نسخة');
+          if (!label?.trim()) return false;
+          name = workspaceName(label);
+        }
+        const parent = await pickFolder('webby-workspace');
+        if (!await ensurePermission(parent)) throw new Error('لم يُمنح إذن إنشاء مجلد المشروع.');
+        while (!(ws = await createWorkspace(parent, name))) {
+          if (parent.name === name) throw new Error('اختر مجلداً فارغاً أو افتح المشروع الموجود من «فتح».');
+          const label = await showPrompt('المجلد «' + name + '» مستخدم. اختر اسماً آخر أو ألغِ لفتح المشروع الموجود.', project.meta.name + ' - 2');
+          if (!label?.trim()) return false;
+          name = workspaceName(label);
+        }
+        target = { ...target, workspaceId: ws.info.id };
+        if (!migrate && as) delete target.siteRevision;
+      } else if (online && project.workspaceId && !ws) {
+        if (!await showConfirm('اختر المجلد الرئيسي الذي يجمع Offline وOnline للسماح بتجهيز النشر.', 'اختيار المجلد الرئيسي')) return false;
+        ws = await readWorkspace(await pickFolder('webby-workspace'));
+        await attachWorkspace(project, active, ws);
+      }
+      const folder = creating ? ws.offline : active;
+      if (!await ensurePermission(ws?.root || folder) || !await ensurePermission(folder)) {
+        throw new Error('لم يُمنح إذن الحفظ في المجلد.');
+      }
+      if (ws) await verifyWorkspace(ws);
+      await saveProjectToFolder(target, folder, migrate ? project : null);
+      if (ws) {
+        try { await recordWorkspace(target, ws); }
+        catch (error) {
+          throw new Error('تم حفظ Offline داخل «' + ws.root.name + '» وتعذّر تسجيل الارتباط. افتح Offline مباشرةً للتحرير. ' + error.message);
+        }
+        if (creating) await attachWorkspace(target, folder, ws);
+      }
     } else {
       const confirmed = await saveProjectAsBundle(target);
       if (!confirmed && switching && !(await showConfirm(
@@ -1127,8 +1195,16 @@ export function initApp(root) {
     }
     bundleMode = choice === 'bundle';
     updateFolderStatus();
-    if (!bundleMode) await rememberProject(target);
+    if (!bundleMode) await rememberProject(target, migrate ? active : null);
     markClean();
+    await updater.changed(target, { saving: true });
+    if (online) {
+      try { return bundleMode ? await exportZip() : await updater.publish(); }
+      catch (err) {
+        if (err.name === 'AbortError') return false;
+        throw new Error('تم حفظ نسخة التحرير. ' + err.message);
+      }
+    }
     return true;
   }
 
@@ -1148,10 +1224,36 @@ export function initApp(root) {
 
   const onMissing = message => showConfirm(message + ' هل تود فتح المشروع دونها؟', 'فتح دونها');
 
+  const updater = initSiteUpdate({
+    saveForUpdate: () => saveCurrent({ update: true }),
+    saveSettings: () => saveCurrent({ settingsOnly: true }),
+    action: projectAction, isDirty: () => isDirty, confirmShared: confirmSharedFiles,
+    onSettings: () => { markDirty(); if (currentTab === 'settings') renderEditor(); },
+    async loadPrivate(dir, target) {
+      const found = await inspectFolder(dir);
+      if (found.kind === 'publication') throw new Error('اختر مجلد التحرير الذي يحتوي على webby-project.json ومجلد media، وليس مجلد النشر مرة أخرى.');
+      if (found.kind === 'mixed' && !await showConfirm(
+        'هذا مجلد قديم يجمع ملفات المشروع الخاصة وملفات النشر. ستُفتح نسخة للتحرير دون ربط المجلد بالحفظ. احفظها في مجلد خاص مستقل قبل النشر.',
+        'فتح نسخة للتحرير')) return false;
+      if (!await canLeaveProject()) return false;
+      const project = await openProjectFromFolder(found.handle, {
+        exact: true, onMissing, accept(candidate) {
+          if (target) checkDestination(candidate, target);
+          return true;
+        }
+      });
+      if (!project) return false;
+      showProject(project, { unsaved: !projectFolder(project) });
+      if (!projectFolder(project)) folderStatus.textContent = 'نسخة تحرير · احفظ في مجلد خاص';
+      else await rememberProject(project);
+      return true;
+    }
+  });
+
   document.getElementById('btn-open').addEventListener('click', async () => {
     const options = [];
     if (isFsAccessSupported()) {
-      options.push({ value: 'folder', label: '📁 مجلد مشروع (موصى به)' });
+      options.push({ value: 'folder', label: '📁 المجلد الرئيسي أو مجلد التحرير أو النشر' });
     }
     options.push({ value: 'file', label: 'ملف مشروع أو حزمة (.webby / .zip / .json)' });
     const choice = await showSelect('فتح من', options);
@@ -1161,14 +1263,7 @@ export function initApp(root) {
       fileInput.click();
       return;
     }
-    await projectAction(async () => {
-      const folder = await pickFolder();
-      if (!await canLeaveProject()) return;
-      const project = await openProjectFromFolder(folder, { onMissing });
-      if (!project) return;
-      showProject(project);
-      await rememberProject(project);
-    });
+    await projectAction(updater.openFolder);
   });
 
   fileInput.addEventListener('change', () => projectAction(async () => {
@@ -1201,10 +1296,10 @@ export function initApp(root) {
     if (await confirmSharedFiles(project, true)) await exportAsSingleHtml(project);
   }));
 
-  document.getElementById('btn-export-zip').addEventListener('click', () => projectAction(async () => {
+  async function exportZip() {
     const project = getCurrentProject();
     const target = await choosePublicationTarget(publicationTarget(project.meta));
-    if (!target || !await confirmSharedFiles(project)) return;
+    if (!target || !await confirmSharedFiles(project)) return false;
     const progress = showProgress('جاري تجهيز التصدير...');
     try {
       await exportAsZip(project, ({ phase, current, total }) => {
@@ -1213,7 +1308,9 @@ export function initApp(root) {
     } finally {
       progress.close();
     }
-  }));
+    return true;
+  }
+  document.getElementById('btn-export-zip').addEventListener('click', () => projectAction(exportZip));
 
   /* ===== Add Section ===== */
   document.getElementById('btn-add-section').addEventListener('click', async () => {
@@ -1424,7 +1521,7 @@ export function initApp(root) {
   }
 
   /* ===== تشغيل أولي ===== */
-  newProject('My Artist Website');
+  updater.changed(newProject('My Artist Website'));
   refreshAll();
   markClean();
 
@@ -1454,6 +1551,7 @@ export function initApp(root) {
     ? projectAction(restoreLinkedFolder) : Promise.resolve();
   restored.then(() => {
     welcomeReady = true;
+    if (incomingProfile) return projectAction(incomingProfile);
     showSiteWelcome();
   });
 

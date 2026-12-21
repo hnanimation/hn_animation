@@ -575,6 +575,7 @@ dialog.wcm::backdrop {
   cursor: pointer;
 }
 .wcm-action:hover { background: var(--muted-border); }
+.wcm-save[aria-pressed=true] svg { color: var(--author); fill: currentColor; }
 #wcm-link-panel {
   display: flex;
   align-items: center;

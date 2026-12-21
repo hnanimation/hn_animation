@@ -53,6 +53,20 @@ async function fingerprint(item) {
   return hex(new Uint8Array(hash));
 }
 
+// Local attribution, not proof of identity or a cross-site user ID. Never put
+// a private project/admin identifier or an administrator roster in a feed.
+export async function publicCreatorIds(meta, address) {
+  const ids = new Map();
+  if (address && globalThis.crypto?.subtle) {
+    for (const admin of meta.admins || []) {
+      if (typeof admin?.id !== 'string' || !admin.id) continue;
+      const key = await fingerprint(['webby-creator-v1', address, admin.id]);
+      ids.set(admin.id, 'admin-' + key.slice(0, 32));
+    }
+  }
+  return ids;
+}
+
 function catalogItem(post, language) {
   return {
     id: post.id,
@@ -69,6 +83,7 @@ function catalogItem(post, language) {
     url: post.url,
     published_at: post.date || null,
     creator: post.creator,
+    ...(post.creator_id && { creator_id: post.creator_id }),
     language
   };
 }

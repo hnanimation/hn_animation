@@ -3,7 +3,7 @@ import { getAssetPath, getMedia, matchesMedia } from './media.js';
 import { getPageFilename, getVisibleSections, publicationBase } from '../renderer/page-renderer.js';
 
 // Keep relative references usable when the owner has not set a publishing URL.
-export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb } = {}) {
+export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb, creatorIds } = {}) {
   const meta = project.meta || {};
   const base = publicationBase(meta);
   const address = path => path && base ? new URL(path, base).href : path || '';
@@ -50,6 +50,9 @@ export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb }
         sectionTitle: section.title || '',
         id: item.id,
         creator: authors.get(item.authorId) ?? (meta.username || meta.name || ''),
+        ...(authors.has(item.authorId)
+          ? (creatorIds?.has(item.authorId) ? { creator_id: creatorIds.get(item.authorId) } : {})
+          : { creator_id: 'owner' }),
         title: item.title || '',
         description: item.description || '',
         tags: Array.isArray(item.tags) ? item.tags : [],
