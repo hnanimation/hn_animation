@@ -1,6 +1,6 @@
 export const SCHEMA_VERSION = 1;
 // The builder release is independent of the private schema and WDDP version.
-export const BUILDER_RELEASE = '6.3.39';
+export const BUILDER_RELEASE = '6.3.40';
 
 export function compareRelease(version) {
   if (version == null) return -1;

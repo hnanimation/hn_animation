@@ -7,7 +7,7 @@ import { indexStore } from '../core/site-index.js';
 import { previewLookup } from '../core/post-index.js';
 import { scopedUrl, siteRoot } from '../safety/local-checks.js';
 import { identityLinks, postCard, preview, confirmWarning } from './webby-sites.js';
-import { publisherEntry, followPublisher, refreshSaveButtons } from './save-actions.js';
+import { addSavedOptions, publisherEntry, followPublisher, refreshSaveButtons } from './save-actions.js';
 
 const PAGE = 24, BATCH = 4;
 const byDate = row => Date.parse(row.post.published_at) || 0;
@@ -107,9 +107,8 @@ export function initLibrary(view, browse) {
       const row = document.createElement('article');
       row.className = 'wb-saved-row web-card';
       row.innerHTML = '<a><div class="wb-cover" aria-hidden="true"><b dir="auto"></b><small></small></div>' +
-        '<div class="wb-saved-copy"><strong dir="auto"></strong><span dir="auto"></span></div></a>' +
-        '<button class="wb-unsave" type="button" aria-label="إزالة من المحفوظات" title="إزالة من المحفوظات">' +
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg></button>';
+        '<div class="wb-saved-copy"><strong dir="auto"></strong><span dir="auto"></span></div></a>';
+      let currentPost;
       const link = row.querySelector('a');
       link.className = 'wb-saved-post';
       const isPost = entry.type === 'wddp-post';
@@ -130,6 +129,7 @@ export function initLibrary(view, browse) {
           ? item.title?.trim() || item.description?.trim().slice(0, 96) || 'منشور'
           : item.title || item.name || url.hostname;
         if (isPost) {
+          currentPost = item;
           link.dataset.creator = item.creator_id || item.creator || '';
           const identities = identityLinks(siteRoot(entry.source), item, source, { offline: true });
           row.querySelector('.wb-identities')?.remove();
@@ -159,10 +159,7 @@ export function initLibrary(view, browse) {
           showCover(entry, link);
         }
       } catch { link.querySelector('strong').textContent = 'الرابط غير متاح'; }
-      row.querySelector('button').onclick = () => {
-        try { changeEntry('bookmarks', entry, false); }
-        catch (error) { status.textContent = error.message; }
-      };
+      addSavedOptions(row, entry, () => currentPost, confirmWarning);
       feed.append(row);
     }
     more.hidden = entries.length <= limit;

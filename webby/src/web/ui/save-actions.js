@@ -22,23 +22,25 @@ function message(text) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
 }
 
+const optionsIcon = '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>';
+
 function paint(button) {
   if (!saved) {
     try { saved = new Set(isGuest(readerHome) ? [] : personalList('bookmarks').map(libraryKey)); }
     catch { saved = new Set(); }
   }
   const on = saved.has(button.dataset.key);
-  button.setAttribute('aria-pressed', String(on));
-  button.title = on ? 'إزالة من المحفوظات' : 'حفظ في المفضلة';
+  button.classList.toggle('has-bookmark', on);
+  button.title = on ? 'خيارات · محفوظ في المفضلة' : 'خيارات';
   button.setAttribute('aria-label', button.title);
 }
 
 export function refreshSaveButtons(root = document) {
   saved = null;
-  root.querySelectorAll('.wb-save').forEach(paint);
+  root.querySelectorAll('.wb-options').forEach(paint);
 }
 export function refreshCardSave(card) {
-  const button = card.querySelector('.wb-save');
+  const button = card.querySelector('.wb-options');
   if (button) paint(button);
 }
 window.addEventListener('webby:library-changed', e => {
@@ -49,15 +51,34 @@ window.addEventListener('storage', e => {
 });
 window.addEventListener('pageshow', () => refreshSaveButtons());
 
-function saveButton(entry) {
+function addOptions(card, entry, follow) {
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'wb-options';
+  trigger.innerHTML = optionsIcon;
+  trigger.dataset.key = libraryKey(entry);
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-expanded', 'false');
+  paint(trigger);
+  trigger.onclick = event => {
+    event.stopPropagation();
+    try { showOptions(trigger, card, entry, follow); }
+    catch (error) { message(error.message); }
+  };
+  card.append(trigger);
+}
+
+function saveButton(card, entry, dialog) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'wb-save';
   button.innerHTML = icon;
   button.dataset.key = libraryKey(entry);
-  paint(button);
-  button.onclick = event => {
-    event.stopPropagation();
+  const on = !isGuest(readerHome) && personalList('bookmarks').some(item => libraryKey(item) === button.dataset.key);
+  button.setAttribute('aria-pressed', String(on));
+  button.append(on ? 'إزالة من المحفوظات' : 'حفظ في المفضلة');
+  button.onclick = () => {
+    dialog.close();
     try {
       if (isGuest(readerHome)) {
         if (entry.source) requestAtHome(readerHome, 'post', entry.source, entry.id);
@@ -65,7 +86,6 @@ function saveButton(entry) {
         return;
       }
       const adding = !personalList('bookmarks').some(item => libraryKey(item) === button.dataset.key);
-      const card = button.closest('.web-card');
       entry.kind = card.dataset.type || entry.kind;
       changeEntry('bookmarks', entry, adding, card.querySelector('.web-card-thumb img'), entry.source ? {
         logo: card.querySelector('.wb-site-link img'),
@@ -82,7 +102,7 @@ export function addLinkSave(card, item) {
   for (const url of [item.original_url, item.media_url]) {
     if (!url) continue;
     try {
-      card.append(saveButton(linkEntry(url, item.title, item.source?.name)));
+      addOptions(card, linkEntry(url, item.title, item.source?.name));
       break;
     } catch { /* Skip local previews and unsupported schemes. */ }
   }
@@ -101,19 +121,58 @@ export async function followPublisher(entry) {
   changeEntry('subscriptions', entry, true);
 }
 
-function chooseFollow(entry, author, confirmWarning) {
+function showOptions(trigger, card, entry, follow) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'wb-follow-dialog';
+  dialog.className = 'wb-options-panel';
   dialog.dir = 'rtl';
-  dialog.setAttribute('aria-label', 'خيارات المتابعة');
-  dialog.innerHTML = '<header><strong>خيارات المتابعة</strong><button type="button" aria-label="إغلاق">×</button></header>' +
-    '<bdi dir="ltr"></bdi><div></div><p role="status"></p>';
-  dialog.querySelector('bdi').textContent = entry.source;
+  dialog.setAttribute('aria-label', 'خيارات البطاقة');
+  dialog.innerHTML = '<div></div><p role="status"></p>';
   const panel = dialog.querySelector('div');
-  const status = dialog.querySelector('p');
   const controller = new AbortController();
-  dialog.querySelector('button').onclick = () => dialog.close();
-  dialog.onclose = () => { controller.abort(); dialog.remove(); };
+  panel.append(saveButton(card, entry, dialog));
+  const details = follow?.();
+  if (details) addFollowChoices(dialog, panel, entry, details, controller.signal);
+
+  // A top-layer dialog avoids clipping by the card or its scrolling grid.
+  let anchorTop;
+  const position = () => {
+    const rect = trigger.getBoundingClientRect();
+    anchorTop = rect.top;
+    const { offsetWidth: w, offsetHeight: h } = dialog;
+    const below = rect.bottom + 5;
+    const top = below + h <= innerHeight - 8 ? below : rect.top - h - 5;
+    dialog.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+    dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - w - 8)) + 'px';
+  };
+  dialog.onclick = event => {
+    if (event.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right ||
+        event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+  };
+  const observer = new ResizeObserver(position);
+  dialog.onclose = () => {
+    controller.abort();
+    observer.disconnect();
+    trigger.setAttribute('aria-expanded', 'false');
+    dialog.remove();
+  };
+  document.body.append(dialog);
+  trigger.setAttribute('aria-expanded', 'true');
+  dialog.showModal();
+  position();
+  observer.observe(dialog);
+  window.addEventListener('resize', position, { signal: controller.signal });
+  window.addEventListener('scroll', event => {
+    // Focus can enqueue a scroll event before the dialog opens.
+    if (!dialog.contains(event.target) && Math.abs(trigger.getBoundingClientRect().top - anchorTop) > 4) {
+      dialog.close();
+    }
+  }, { capture: true, signal: controller.signal });
+}
+
+function addFollowChoices(dialog, panel, entry, { author, confirmWarning }, signal) {
+  const status = dialog.querySelector('p');
   const list = isGuest(readerHome) ? [] : personalList('subscriptions');
   for (const item of [{ type: 'wddp', url: entry.source, name: entry.name }, author]) {
     if (!item) continue;
@@ -121,8 +180,14 @@ function chooseFollow(entry, author, confirmWarning) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.follow = item.publisher ? 'publisher' : 'site';
-    button.textContent = (active ? 'إلغاء متابعة ' : 'متابعة ') +
-      (item.publisher ? 'الناشر · ' + item.creator : 'الموقع · ' + entry.name);
+    button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (item.publisher ? '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/>' :
+        '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20"/>') +
+      (item.publisher ? '<path d="M16 10h6' + (active ? '' : 'M19 7v6') + '"/>' : '') + '</svg>';
+    const name = document.createElement('bdi');
+    name.textContent = item.publisher ? item.creator : entry.name;
+    button.append((active ? 'إلغاء متابعة ' : 'متابعة ') + (item.publisher ? 'الناشر' : 'الموقع'), name);
+    button.title = name.textContent;
     if (item.publisher?.startsWith('name:')) status.textContent = 'هذا الموقع يميّز الناشر بالاسم فقط. قد يتشابه اسمان.';
     button.onclick = async () => {
       if (requestAtHome(readerHome, button.dataset.follow, entry.source, item.publisher ? entry.id : null)) return;
@@ -133,7 +198,7 @@ function chooseFollow(entry, author, confirmWarning) {
           if (active) changeEntry('subscriptions', item, false);
           else await followPublisher(item);
         } else if (active) await removeSite(item.url);
-        else await syncSite(item.url, { adding: true, signal: controller.signal, confirmWarning });
+        else await syncSite(item.url, { adding: true, signal, confirmWarning });
         dialog.close();
         message(active ? 'أُلغيت المتابعة' : 'تمت المتابعة');
       } catch (error) {
@@ -143,22 +208,17 @@ function chooseFollow(entry, author, confirmWarning) {
     };
     panel.append(button);
   }
-  document.body.append(dialog);
-  dialog.showModal();
+}
+
+export function addSavedOptions(card, entry, currentPost, confirmWarning) {
+  addOptions(card, entry, () => {
+    const post = currentPost();
+    if (!post || !card.querySelector('.wb-site-link[href]')) return null;
+    return { author: publisherEntry(entry.source, post, entry.name), confirmWarning };
+  });
 }
 
 export function addPostActions(card, site, post, name, nav, confirmWarning) {
   const entry = postEntry(site.href, post, name, nav?.enabled === true && nav.home_fragment === true);
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'wb-follow';
-  more.title = 'خيارات المتابعة';
-  more.setAttribute('aria-haspopup', 'dialog');
-  more.textContent = 'متابعة';
-  more.onclick = event => {
-    event.stopPropagation();
-    try { chooseFollow(entry, publisherEntry(site.href, post, name), confirmWarning); }
-    catch (error) { message(error.message); }
-  };
-  card.append(saveButton(entry), more);
+  addOptions(card, entry, () => ({ author: publisherEntry(site.href, post, name), confirmWarning }));
 }
