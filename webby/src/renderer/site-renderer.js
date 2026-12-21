@@ -56,6 +56,7 @@ export function renderSite(project, options = {}) {
     resolveThumb: options.resolveThumb,
     author: project.meta?.username || project.meta?.name || '',
     admins: project.meta?.admins || [],
+    creatorIds: options.creatorIds,
     siteLogo: project.meta?.logo || '',
     logoUrl: options.logoUrl,
     bannerUrl: options.bannerUrl,
@@ -120,4 +121,3 @@ export function sharedHiddenMedia(project, publishedIds) {
   }
   return Array.from(shared, id => getMedia(id).name);
 }
-

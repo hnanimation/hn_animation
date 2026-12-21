@@ -1,12 +1,12 @@
 import { readerHome } from '../../core/site-home.js';
 import { libraryKey, readPersonalData } from '../../core/user-data.js';
-import { linkEntry, postEntry, changeEntry, personalList, takeRequest, isGuest, savedCover, discardCover } from '../../core/library.js';
+import { linkEntry, postEntry, changeEntry, personalList, takeRequest, isGuest, savedImages, discardCover } from '../../core/library.js';
 import { readDiscoveredSite, syncSite, removeSite } from '../core/webby-sites.js';
 import { indexedPublications, sourceRecord } from '../core/source-directory.js';
 import { indexStore } from '../core/site-index.js';
 import { previewLookup } from '../core/post-index.js';
 import { scopedUrl, siteRoot } from '../safety/local-checks.js';
-import { postCard, preview, confirmWarning } from './webby-sites.js';
+import { identityLinks, postCard, preview, confirmWarning } from './webby-sites.js';
 import { publisherEntry, followPublisher, refreshSaveButtons } from './save-actions.js';
 
 const PAGE = 24, BATCH = 4;
@@ -78,20 +78,27 @@ export function initLibrary(view, browse) {
   }
 
   function showCover(entry, link) {
-    savedCover(entry).then(blob => {
-      if (!blob || !link.isConnected || !link.hasAttribute('href')) return;
-      const img = new Image();
-      const src = URL.createObjectURL(blob);
-      img.alt = '';
-      img.onload = () => {
-        URL.revokeObjectURL(src);
-        if (link.isConnected && link.hasAttribute('href')) link.querySelector('.wb-cover').append(img);
-      };
-      img.onerror = () => URL.revokeObjectURL(src);
-      img.src = src;
+    savedImages(entry).then(images => {
+      if (!images || !link.isConnected || !link.hasAttribute('href')) return;
+      function attach(blob, target) {
+        if (!blob || !target) return;
+        const img = new Image();
+        const src = URL.createObjectURL(blob);
+        img.alt = '';
+        img.onload = () => {
+          URL.revokeObjectURL(src);
+          if (target.isConnected && link.hasAttribute('href')) target.append(img);
+        };
+        img.onerror = () => URL.revokeObjectURL(src);
+        img.src = src;
+      }
+      attach(images.blob, link.querySelector('.wb-cover'));
+      attach(images.logo, link.parentElement.querySelector('.wb-site-link .wb-identity-icon'));
+      if (images.creator && link.dataset.creator === images.creator) {
+        attach(images.avatar, link.parentElement.querySelector('.wb-publisher-link .wb-identity-icon'));
+      }
     }).catch(() => {});
   }
-
   function showSaved() {
     const bySource = new Map();
     const { source_filters, blocked_sources } = readPersonalData();
@@ -104,6 +111,7 @@ export function initLibrary(view, browse) {
         '<button class="wb-unsave" type="button" aria-label="إزالة من المحفوظات" title="إزالة من المحفوظات">' +
         '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg></button>';
       const link = row.querySelector('a');
+      link.className = 'wb-saved-post';
       const isPost = entry.type === 'wddp-post';
       const describe = (url, item) => {
         link.href = url.href;
@@ -118,8 +126,17 @@ export function initLibrary(view, browse) {
         link.querySelector('.wb-cover b').textContent = item.description?.trim().slice(0, 140) ||
           (isPost ? source : host.split('.')[0].slice(0, 2).toUpperCase());
         row.classList.toggle('wb-initials', !isPost);
-        link.querySelector('strong').textContent = item.title || item.name || url.hostname;
-        link.querySelector('span').textContent = isPost ? [...new Set([source, item.creator].filter(Boolean))].join(' · ') :
+        link.querySelector('strong').textContent = isPost
+          ? item.title?.trim() || item.description?.trim().slice(0, 96) || 'منشور'
+          : item.title || item.name || url.hostname;
+        if (isPost) {
+          link.dataset.creator = item.creator_id || item.creator || '';
+          const identities = identityLinks(siteRoot(entry.source), item, source, { offline: true });
+          row.querySelector('.wb-identities')?.remove();
+          link.after(identities);
+          identities.querySelectorAll('a').forEach(a => returningLink(a, entry.navigation === true));
+          link.querySelector('span').textContent = '';
+        } else link.querySelector('span').textContent =
           (item.name && item.name !== url.hostname ? item.name + ' · ' : '') + host + ' ↗';
       };
       try {
@@ -128,6 +145,7 @@ export function initLibrary(view, browse) {
           describe(scopedUrl(site, entry.url), entry);
           if (source_filters?.[site.href] === false || blocked_sources?.includes(site.href) || blocked_sources?.includes(site.hostname)) {
             link.removeAttribute('href');
+            row.querySelector('.wb-identities')?.remove();
             link.querySelector('span').textContent = 'مصدر معطّل أو محظور';
           } else {
             returningLink(link, entry.navigation === true);
@@ -174,6 +192,7 @@ export function initLibrary(view, browse) {
       if (!lookup.posts.has(entry.id)) {
         discardCover(entry);
         link.removeAttribute('href');
+        link.parentElement.querySelector('.wb-identities')?.remove();
         link.querySelector('span').textContent = 'لم يعد عاماً في آخر فهرس للموقع';
         continue;
       }
@@ -196,10 +215,10 @@ export function initLibrary(view, browse) {
     feed.replaceChildren();
     for (const { site, post, name, nav } of rows.slice(0, limit)) {
       const card = postCard(site, post, name, nav);
-      returningLink(card.querySelector('a'), nav?.enabled === true && nav.home_fragment === true);
+      card.querySelectorAll('a[href]').forEach(link =>
+        returningLink(link, nav?.enabled === true && nav.home_fragment === true));
       feed.append(card);
-      const image = card.querySelector('img[data-url]');
-      if (image) observer.observe(image.parentElement);
+      for (const img of card.querySelectorAll('img[data-url]')) observer.observe(img.parentElement);
     }
     const range = groups.length > BATCH ? ' · المواقع ' + (offset + 1) + '–' +
       Math.min(offset + BATCH, groups.length) + ' من ' + groups.length : '';

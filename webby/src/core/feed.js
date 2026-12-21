@@ -3,12 +3,12 @@ import { getAssetPath, getMedia, matchesMedia } from './media.js';
 import { getPageFilename, getVisibleSections, publicationBase } from '../renderer/page-renderer.js';
 
 // Keep relative references usable when the owner has not set a publishing URL.
-export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb, creatorIds } = {}) {
+export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb, creatorIds, logoUrl, adminResolver } = {}) {
   const meta = project.meta || {};
   const base = publicationBase(meta);
   const address = path => path && base ? new URL(path, base).href : path || '';
   const items = [];
-  const authors = new Map((meta.admins || []).map(admin => [admin.id, admin.name || '']));
+  const authors = new Map((meta.admins || []).map(admin => [admin.id, admin]));
 
   function attachments(blocks) {
     const media = [];
@@ -45,11 +45,16 @@ export function buildFeed(project, { resolveMedia = getAssetPath, resolveThumb, 
       const { media, order } = attachments(item.blocks);
       const cover = media.find(file => file.type !== 'audio');
       const thumbnail = cover?.thumbnail || cover?.poster || '';
+      const admin = authors.get(item.authorId);
+      // Only small derivatives already included in this public export. Never export the admin roster.
+      const portrait = admin ? adminResolver?.(admin.image) : logoUrl;
       items.push({
         type: section.type,
         sectionTitle: section.title || '',
         id: item.id,
-        creator: authors.get(item.authorId) ?? (meta.username || meta.name || ''),
+        creator: admin ? admin.name || '' : meta.username || meta.name || '',
+        ...(logoUrl && { site_logo: address(logoUrl) }),
+        ...(portrait && { creator_image: address(portrait) }),
         ...(authors.has(item.authorId)
           ? (creatorIds?.has(item.authorId) ? { creator_id: creatorIds.get(item.authorId) } : {})
           : { creator_id: 'owner' }),

@@ -1,8 +1,9 @@
-import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite, publicationAddress } from '../core/webby-sites.js';
+import { savedSites, syncSite, removeSite, discoverSite, readDiscoveredSite, publicationAddress, siteName } from '../core/webby-sites.js';
 import { listSources, sourceRecord, enableSource, forgetSource } from '../core/source-directory.js';
 import { getUserData } from '../../core/user-data.js';
 import { scopedUrl } from '../safety/local-checks.js';
 import { readerHome } from '../../core/site-home.js';
+import { readWddpSite, readWddpFeed } from '../../core/wddp-reader.js';
 import { isGuest, requestAtHome } from '../../core/library.js';
 import { addPostActions } from './save-actions.js';
 import { previewLookup } from '../core/post-index.js';
@@ -35,9 +36,8 @@ function webbyLink(anchor, url) {
 
 // Keep previews out of the search cache. No audio/video or original download
 // is required to display a post. A missing thumbnail leaves a readable card.
-export async function preview(img, signal) {
-  const limit = 2 * 1024 * 1024;
-  const response = await fetch(img.dataset.url, {
+async function readImage(url, signal, limit) {
+  const response = await fetch(url, {
     signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error'
   });
   const type = response.headers.get('Content-Type') || '';
@@ -55,13 +55,73 @@ export async function preview(img, signal) {
     if (size > limit) return reader.cancel();
     chunks.push(value);
   }
-  if (signal.aborted) return;
-  const objectURL = URL.createObjectURL(new Blob(chunks, { type }));
+  return new Blob(chunks, { type });
+}
+
+// Share the small site and publisher images for one rendering pass only.
+const portraits = new WeakMap();
+export async function preview(img, signal) {
+  const url = img.dataset.url;
+  let blob;
+  if (img.closest('.wb-identity-icon')) {
+    if (!portraits.has(signal)) portraits.set(signal, new Map());
+    const cache = portraits.get(signal);
+    if (!cache.has(url)) cache.set(url, readImage(url, signal, 128 * 1024));
+    blob = await cache.get(url);
+  } else blob = await readImage(url, signal, 2 * 1024 * 1024);
+  if (!blob || signal.aborted || !img.isConnected) return;
+  const objectURL = URL.createObjectURL(blob);
   const release = () => URL.revokeObjectURL(objectURL);
   signal.addEventListener('abort', release, { once: true });
   img.onload = () => { img.hidden = false; release(); };
   img.onerror = release;
   img.src = objectURL;
+}
+
+// Identities are links beside the post, never children of its activation target.
+// An old bookmark can identify a publisher by a still-public post at that site.
+export function identityLinks(site, post, name, { offline = false } = {}) {
+  const links = document.createElement('div');
+  links.className = 'wb-identities';
+  function add(kind, url, label, title, image) {
+    const link = document.createElement('a');
+    link.className = 'wb-' + kind + '-link';
+    webbyLink(link, url);
+    link.title = title + ' · ' + label;
+    link.setAttribute('aria-label', link.title);
+    const icon = document.createElement('span');
+    icon.className = 'wb-identity-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = Array.from(label.trim())[0] || '•';
+    if (!offline && image) {
+      try {
+        const asset = scopedUrl(site, image);
+        // A profile field cannot make the reader fetch arbitrary endpoints.
+        const relative = asset.pathname.slice(site.pathname.length);
+        if (!asset.search && !asset.hash && /^assets\/(?:logo|admins\/asset_[\w-]+)\.(?:webp|jpg|jpeg|png)$/i.test(relative)) {
+          const img = document.createElement('img');
+          img.alt = '';
+          img.hidden = true;
+          img.dataset.url = asset.href;
+          icon.append(img);
+        }
+      } catch { /* Invalid optional icon. Keep the initial. */ }
+    }
+    const text = document.createElement('bdi');
+    text.dir = 'auto';
+    text.textContent = label;
+    link.append(icon, text);
+    links.append(link);
+  }
+  add('site', site, name || site.hostname, 'الصفحة الرئيسية', post.site_logo);
+  if (post.creator?.trim()) {
+    const dest = new URL('webby/index.html?view=web', site);
+    if (typeof post.creator_id === 'string' && /^[\w-]{1,128}$/.test(post.creator_id)) {
+      dest.searchParams.set('publisher', post.creator_id);
+    } else dest.searchParams.set('publisherOf', post.id);
+    add('publisher', dest, post.creator.trim(), 'منشورات الناشر', post.creator_image);
+  }
+  return links;
 }
 
 export function postCard(site, post, name, nav) {
@@ -73,7 +133,7 @@ export function postCard(site, post, name, nav) {
   card.innerHTML = '<div class="web-card-thumb"><span class="wb-site-excerpt" dir="auto"></span>' +
     '<img hidden alt="" decoding="async"><span class="web-card-badge"></span></div>' +
     '<div class="web-card-body"><h3 class="web-card-title" dir="auto"></h3>' +
-    '<div class="web-card-meta"><bdi class="web-card-creator"></bdi><bdi class="wb-site-date"></bdi></div></div>';
+    '<div class="web-card-meta"><bdi class="wb-site-date"></bdi></div></div>';
   const media = post.media || [];
   const kind = media.find(m => m.type !== 'audio')?.type || media[0]?.type;
   card.dataset.type = kind || 'text';
@@ -82,15 +142,14 @@ export function postCard(site, post, name, nav) {
   card.querySelector('.web-card-badge').textContent = caption + (media.length > 1 ? ' · ' + media.length : '');
   card.querySelector('.wb-site-excerpt').textContent = post.description?.trim().slice(0, 220) || caption;
   card.querySelector('h3').textContent = post.title.trim() || post.description?.slice(0, 80) || 'منشور';
-  card.querySelector('.web-card-creator').textContent =
-    post.creator && post.creator !== name ? name + ' · ' + post.creator : name;
+  card.querySelector('.web-card-meta').before(identityLinks(site, post, name));
   if (typeof post.published_at === 'string') {
     card.querySelector('.wb-site-date').textContent = post.published_at.slice(0, 10);
   }
   const thumb = post.thumbnail || media.find(m => m.thumbnail)?.thumbnail || media.find(m => m.poster)?.poster;
   if (thumb) card.querySelector('img').dataset.url = scopedUrl(site, thumb).href;
   link.setAttribute('aria-label', card.querySelector('h3').textContent);
-  card.append(link);
+  card.insertBefore(link, card.querySelector('.web-card-body'));
   addPostActions(card, site, post, name, nav, confirmWarning);
   return card;
 }
@@ -202,7 +261,14 @@ export function initWebbySites(root, resumeFeed) {
   // Keep the source in this history entry only, never in a shared link.
   let returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward'
     ? history.state?.webbySites : null;
-  if (returning && (['catalog','feed'].includes(returning.method) ||
+  // Resolve a public author only against the containing site. Do not put the
+  // visitor's own site into the discovery directory or create a subscription.
+  const params = new URLSearchParams(location.search);
+  const by = params.get('publisher'), byPost = params.get('publisherOf');
+  if (!returning && readerHome && params.get('view') === 'web' && (by || byPost)) {
+    returning = { address: readerHome.here, method: 'publisher', by, byPost };
+  }
+  if (returning && (['catalog','feed','publisher'].includes(returning.method) ||
       (!isGuest(readerHome) && savedSites().some(site => site.url === returning.address)))) {
     if (!returning.method) selected = returning.address;
     panel.hidden = false;
@@ -260,8 +326,16 @@ export function initWebbySites(root, resumeFeed) {
       options.push(new Option(label + (n > 1 ? ' · ' + n : '') + ' (' + group.ids.length + ')', group.key));
     }
     publisher.replaceChildren(...options);
-    publisher.hidden = groups.length < 2;
-    if (!publisher.hidden && lookup.publishers.has(saved?.publisher)) publisher.value = saved.publisher;
+    publisher.hidden = groups.length < 2 && current.previewMethod !== 'publisher';
+    if (current.previewMethod === 'publisher') {
+      const requested = saved?.publisher ?? (saved?.by ? 'id:' + saved.by : lookup.posts.get(saved?.byPost)?.publisher);
+      if (requested !== '' && (!requested || requested === 'unknown' || !lookup.publishers.has(requested))) {
+        clearPosts();
+        status.textContent = 'لم يعد هذا الناشر متاحًا في فهرس الموقع.';
+        return;
+      }
+      publisher.value = requested;
+    } else if (!publisher.hidden && lookup.publishers.has(saved?.publisher)) publisher.value = saved.publisher;
     filterPosts(saved);
   }
 
@@ -284,7 +358,21 @@ export function initWebbySites(root, resumeFeed) {
     if (same) grid.scrollTop = saved.top;
   }
 
-  publisher.onchange = () => filterPosts();
+  publisher.onchange = () => {
+    if (current?.previewMethod === 'publisher') {
+      const url = new URL(location.href);
+      url.searchParams.delete('publisher');
+      url.searchParams.delete('publisherOf');
+      // Keep the visible filter on reload without exposing a display name in the URL.
+      if (publisher.value.startsWith('id:')) url.searchParams.set('publisher', publisher.value.slice(3));
+      else if (publisher.value) {
+        const group = current.lookup.publishers.get(publisher.value);
+        if (group?.ids.length) url.searchParams.set('publisherOf', group.ids[0]);
+      }
+      history.replaceState(history.state, '', url);
+    }
+    filterPosts();
+  };
   changes.onchange = () => showPage(0);
 
   function showPage(number) {
@@ -297,6 +385,10 @@ export function initWebbySites(root, resumeFeed) {
       (!publisher.value || lookup.posts.get(item.id)?.publisher === publisher.value) &&
       (!matching || matching.has(item.id)));
     const details = [];
+    if (current.previewMethod === 'publisher') {
+      const group = lookup.publishers.get(publisher.value);
+      status.textContent = group?.name ? 'منشورات ' + group.name + ' · ' + name : 'منشورات ' + name;
+    }
     if (publisher.value || matching) details.push('المعروض ' + items.length + ' من ' + current.items.length);
     const counts = [];
     if (lookup.added.size) counts.push('جديدة ' + lookup.added.size);
@@ -514,8 +606,19 @@ export function initWebbySites(root, resumeFeed) {
         note.hidden = !note.textContent;
         return;
       }
-      const data = method ? await readDiscoveredSite(address, method, options) :
-        await syncSite(address, { ...options, adding: isNew });
+      let data;
+      if (method === 'publisher') {
+        const here = readerHome.here;
+        try { data = await readWddpSite(here, null, options); }
+        catch (error) {
+          if (error.code !== 'catalog_unavailable') throw error;
+          data = await readWddpFeed(here, options);
+        }
+        data.name = siteName(data.manifest, here);
+      } else {
+        data = method ? await readDiscoveredSite(address, method, options) :
+          await syncSite(address, { ...options, adding: isNew });
+      }
       if (signal.aborted) return;
       const url = data.address;
       if (method) data.previewMethod = method;
@@ -569,8 +672,17 @@ export function initWebbySites(root, resumeFeed) {
     returning = null;
   }
 
+  function leavePublisher() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('publisher') && !url.searchParams.has('publisherOf')) return;
+    url.searchParams.delete('publisher');
+    url.searchParams.delete('publisherOf');
+    history.replaceState(history.state, '', url);
+  }
+
   function hide() {
     if (panel.hidden) return;
+    leavePublisher();
     finish();
     clearPosts();
     panel.hidden = true;
@@ -583,7 +695,7 @@ export function initWebbySites(root, resumeFeed) {
     else { hide(); resumeFeed(); }
   };
   button('new').onclick = () => show(true);
-  button('back').onclick = () => show();
+  button('back').onclick = () => { leavePublisher(); show(); };
   button('map').onclick = () => load(readerHome.here, false, null, 'map');
   button('announcements').onclick = () => load(null, false, null, 'announcements');
   button('branch').onclick = () => load(sources.value, false, null, 'map');

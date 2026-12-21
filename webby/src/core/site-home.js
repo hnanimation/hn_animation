@@ -28,7 +28,10 @@ export function createSiteHome(app) {
     try { carried = address(decodeURIComponent(incoming[2])); } catch {}
     const clean = new URL(location.href);
     clean.hash = incoming[1] || '';
-    history.replaceState(history.state, '', clean);
+    // Only an in-tab handoff to a post should make Close return to the list.
+    // Shared canonical links have no handoff. Never navigate to a supplied return URL.
+    const fromList = !!(carried && incoming[1] && history.length > 1);
+    history.replaceState({ ...history.state, webbyListEntry: fromList }, '', clean);
   }
 
   function read(storage) {

@@ -79,8 +79,9 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
     const nav = manifest.capabilities.navigation;
     return items.slice(0, 24).map(post => {
       const card = postCard(site, post, name, nav);
-      const link = card.querySelector('.wb-post-link');
-      link.addEventListener('click', event => {
+      card.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link) return;
         if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
             event.altKey || event.shiftKey) return;
         const url = new URL(location.href);
@@ -233,10 +234,15 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
         }
       }
       for (const card of cards) {
-        if (!visible.includes(card)) { observer.unobserve(card.firstElementChild); card.remove(); }
+        if (!visible.includes(card)) {
+          for (const img of card.querySelectorAll('img[data-url]')) observer.unobserve(img.parentElement);
+          card.remove();
+        }
       }
       for (const card of visible) {
-        if (!card.isConnected && card.querySelector('img[hidden][data-url]')) observer.observe(card.firstElementChild);
+        if (!card.isConnected) {
+          for (const img of card.querySelectorAll('img[hidden][data-url]')) observer.observe(img.parentElement);
+        }
       }
       cards = visible;
       sync();

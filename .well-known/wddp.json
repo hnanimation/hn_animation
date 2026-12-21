@@ -15,9 +15,9 @@
     "version": "0.1.0",
     "min_compatible": "0.1.0"
   },
-  "generated_at": "2026-12-21T15:22:37.932Z",
-  "generated_at_unix": 1797866557,
-  "revision": "61f3bfb930928ddd4d2104dffef208ea",
+  "generated_at": "2026-12-21T18:40:13.662Z",
+  "generated_at_unix": 1797878413,
+  "revision": "1ddae2309d67cba6585da1b7a83aa551",
   "capabilities": {
     "catalog": {
       "enabled": true,
@@ -26,7 +26,8 @@
     },
     "navigation": {
       "enabled": true,
-      "home_fragment": true
+      "home_fragment": true,
+      "publisher": true
     },
     "search": {
       "enabled": false

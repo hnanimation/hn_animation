@@ -216,7 +216,9 @@ async function buildPublication(project, onProgress, destination) {
   }
 
   notify('جاري بناء الموقع...', total, total);
+  const creatorIds = await publicCreatorIds(project.meta, publicationBase(project.meta));
   const resources = {
+    creatorIds,
     logoUrl,
     bannerUrl,
     resolveMedia: id => published.has(id) ? getAssetPath(id) : '',
@@ -235,8 +237,7 @@ async function buildPublication(project, onProgress, destination) {
   });
 
   // الخلاصة العامة فقط. يبقى webby-project.json داخل المجلد الخاص أو حزمة .webby.
-  const creatorIds = await publicCreatorIds(project.meta, publicationBase(project.meta));
-  const feed = buildFeed(project, { ...resources, creatorIds });
+  const feed = buildFeed(project, resources);
   root.file('webby-feed.json', JSON.stringify(feed, null, 2));
 
   notify('جاري تجهيز فهرس الموقع العام...', total, total);

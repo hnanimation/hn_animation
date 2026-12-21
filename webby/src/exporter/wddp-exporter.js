@@ -84,6 +84,8 @@ function catalogItem(post, language) {
     published_at: post.date || null,
     creator: post.creator,
     ...(post.creator_id && { creator_id: post.creator_id }),
+    ...(post.site_logo && { site_logo: post.site_logo }),
+    ...(post.creator_image && { creator_image: post.creator_image }),
     language
   };
 }
@@ -162,7 +164,7 @@ export async function preparePublication(project, feed) {
     revision,
     capabilities: {
       catalog: { enabled: true, total_items: items.length, batch_size: 100 },
-      navigation: { enabled: true, home_fragment: true },
+      navigation: { enabled: true, home_fragment: true, publisher: true },
       search: { enabled: false },
       changes: { enabled: true, history_depth: 1, auto_generated: true },
       incremental: { enabled: true, strategy: 'client-side' }

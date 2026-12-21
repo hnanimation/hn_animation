@@ -1205,7 +1205,25 @@ dialog.web-settings-modal[open] { display: flex; flex-direction: column; }
 }
 .wb-site-card .web-card-title { font-size: 15px; line-height: 1.55; }
 .wb-site-card .web-card-meta { font-size: 12px; }
-.wb-site-card .web-card-creator { color: #80bafa; }
+/* The title and cover open the post. Identity links sit above that hit area. */
+.wb-identities { display: flex; align-items: center; min-width: 0; gap: 7px; }
+.wb-identities a {
+  position: relative; z-index: 4; display: inline-flex; align-items: center;
+  min-width: 0; min-height: 36px; gap: 6px; max-width: 100%; border-radius: 8px;
+  text-decoration: none; color: #e5e9ef; font: 600 13px/1.5 system-ui;
+}
+.wb-identities .wb-publisher-link { color: #91c5ff; }
+.wb-identities bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wb-identities a:hover bdi { text-decoration: underline; }
+.wb-identities a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wb-identities .wb-identity-icon {
+  display: grid; place-items: center; flex: none; position: relative; overflow: hidden;
+  width: 26px; height: 26px; color: #d8eaff; background: #253953; border-radius: 7px;
+  text-transform: uppercase; font: 600 13px system-ui;
+}
+.wb-identities .wb-publisher-link .wb-identity-icon { border-radius: 50%; background: #363345; color: #eee5ff; }
+.wb-identity-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wb-identities a + a::before { content: ''; height: 15px; width: 1px; flex: none; background: var(--border-strong); }
 .wb-sites-pages { justify-content: center; padding: 6px; border-top: 1px solid var(--border); }
 .wb-sites-pages span { min-width: 62px; text-align: center; }
 @media (max-width: 600px) {
@@ -1249,7 +1267,7 @@ dialog.web-settings-modal[open] { display: flex; flex-direction: column; }
 .web-card .wb-follow { bottom: 6px; padding: 0 11px; color: #a5d0ff; background: #192839; border: 0; }
 .wb-site-card .web-card-body { padding-bottom: 10px; }
 .wb-site-card .web-card-meta { padding-inline-end: 60px; min-height: 27px; flex-wrap: wrap; }
-.wb-site-card .web-card-creator { min-width: 0; flex: 1 1 80px; }
+.wb-site-card .wb-site-date { font-size: 12px; }
 .web-card :is(.wb-save,.wb-follow):hover { background: #28599d; color: white; }
 .wb-library-toast {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); z-index: 12000;
@@ -1288,7 +1306,11 @@ dialog.web-settings-modal[open] { display: flex; flex-direction: column; }
   gap: clamp(12px,1.25vw,22px); align-items: stretch;
 }
 .wb-saved-row { border: 1px solid var(--border); background: var(--bg-panel); border-radius: 12px; }
-.wb-saved-row a { display: block; height: 100%; color: inherit; text-decoration: none; }
+.wb-saved-row { display: flex; flex-direction: column; }
+.wb-saved-row .wb-saved-post { display: block; flex: 1; color: inherit; text-decoration: none; }
+.wb-saved-row .wb-identities { padding: 0 12px 9px; }
+.wb-saved-row:has(.wb-identities) .wb-saved-copy { padding-bottom: 4px; }
+.wb-saved-copy span:empty { display: none; }
 .wb-saved-row a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wb-saved-row a:not([href]) { cursor: default; }
 .wb-cover {

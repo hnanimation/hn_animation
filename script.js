@@ -27,7 +27,10 @@
     try { carried = address(decodeURIComponent(incoming[2])); } catch {}
     const clean = new URL(location.href);
     clean.hash = incoming[1] || '';
-    history.replaceState(history.state, '', clean);
+    // Only an in-tab handoff to a post should make Close return to the list.
+    // Shared canonical links have no handoff. Never navigate to a supplied return URL.
+    const fromList = !!(carried && incoming[1] && history.length > 1);
+    history.replaceState({ ...history.state, webbyListEntry: fromList }, '', clean);
   }
 
   function read(storage) {
@@ -276,6 +279,66 @@
     }
     const byCard = new Map(posts.map(item => [item.card, item]));
 
+    // Exported pages only. Inline files and builder previews do not have a hosted reader.
+    const published = !!document.querySelector('link[rel="wddp"]') && /^https?:$/.test(location.protocol);
+    const siteName = document.querySelector('.site-name')?.textContent.trim() || location.hostname;
+    const siteLogo = document.querySelector('.site-logo');
+
+    function siteLink() {
+      const link = document.createElement('a');
+      link.className = 'site-home-link';
+      link.href = './';
+      link.title = siteName;
+      link.setAttribute('aria-label', 'الصفحة الرئيسية · ' + siteName);
+      return link;
+    }
+
+    function publisherLink(item) {
+      const link = document.createElement('a');
+      const dest = new URL('webby/index.html?view=web', location.href);
+      if (item.info.creatorId) dest.searchParams.set('publisher', item.info.creatorId);
+      else dest.searchParams.set('publisherOf', item.info.postId);
+      link.href = dest.href;
+      if (window.frameElement?.id === 'current-site-frame') link.target = '_top';
+      link.className = 'card-author';
+      link.title = 'منشورات ' + item.info.author;
+      link.setAttribute('aria-label', link.title);
+      return link;
+    }
+
+    if (published) {
+      const brand = document.querySelector('.site-brand-row');
+      if (brand) {
+        const home = siteLink();
+        home.classList.add('site-brand-row');
+        home.append(...brand.childNodes);
+        brand.replaceWith(home);
+      }
+      const name = cardDialog.querySelector('.wcm-location bdi');
+      const home = siteLink();
+      name.replaceWith(home);
+      if (siteLogo) home.append(siteLogo.cloneNode(true));
+      home.append(name);
+
+      for (const item of posts) {
+        const author = item.card.querySelector('.card-author');
+        if (!author) continue;
+        const link = publisherLink(item);
+        link.append(...author.childNodes);
+        author.replaceWith(link);
+        // Sibling controls keep the identity link out of the post button.
+        item.card.removeAttribute('role');
+        item.card.removeAttribute('tabindex');
+        item.card.removeAttribute('aria-haspopup');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'card-open';
+        open.setAttribute('aria-haspopup', 'dialog');
+        open.setAttribute('aria-label', item.info.title || item.info.description.slice(0, 96) || cardDialog.dataset.defaultTitle);
+        item.card.prepend(open);
+      }
+    }
+
     function suggestionsFor(current) {
       const keywords = new Set(current.keywords);
       return posts.filter(item => item !== current).map(item => {
@@ -297,9 +360,11 @@
 
     function makeSuggestion(item) {
       const info = item.info;
+      const choice = document.createElement('div');
+      choice.className = 'wcm-choice';
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'wcm-choice';
+      button.className = 'wcm-choice-open';
       const thumb = makeSpan('wcm-thumb');
       thumb.setAttribute('aria-hidden', 'true');
       thumb.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
@@ -333,16 +398,26 @@
       const caption = makeSpan('wcm-caption');
       const label = info.title || info.description.slice(0, 96) || cardDialog.dataset.defaultTitle;
       caption.appendChild(makeSpan('wcm-choice-title', label));
-      if (info.author) caption.appendChild(makeSpan('wcm-byline', info.author));
+      button.setAttribute('aria-label', label);
+      if (info.author && published) {
+        const author = publisherLink(item);
+        author.classList.add('wcm-byline');
+        const avatar = item.card.querySelector('.card-author-avatar');
+        if (avatar) author.append(avatar.cloneNode(true));
+        author.append(makeSpan('author-name', info.author));
+        caption.append(author);
+      } else if (info.author) caption.appendChild(makeSpan('wcm-byline', info.author));
       const details = [info.section, info.date].filter(Boolean).join(' · ');
       if (details) caption.appendChild(makeSpan('wcm-byline', details));
-      button.append(thumb, caption);
-      button.addEventListener('click', () => {
+      button.append(thumb);
+      choice.append(button, caption);
+      choice.addEventListener('click', event => {
+        if (event.target.closest('a')) return;
         previous.push(active);
         if (previous.length > 50) previous.shift();
         displayPost(item);
       });
-      return button;
+      return choice;
     }
 
     function clearMedia() {
@@ -465,7 +540,8 @@
       saveLoading = import('./webby/src/core/library.js').then(({ initViewerSave, postEntry }) => {
         const name = cardDialog.querySelector('.wcm-location bdi').textContent;
         refreshSave = initViewerSave(saveButton, viewerHome, () => active && postEntry(viewerHome.here, {
-          id: active.info.postId, url: shareUrl(active), title: active.info.title, creator: active.info.author
+          id: active.info.postId, url: shareUrl(active), title: active.info.title || active.info.description.slice(0, 96),
+          creator: active.info.author, creator_id: active.info.creatorId
         }, name, true), notify);
       }).catch(() => { saveLoading = null; saveButton.hidden = true; });
     }
@@ -527,7 +603,7 @@
       prepareSave();
       const info = item.info;
       section.textContent = info.section;
-      title.textContent = info.title || cardDialog.dataset.defaultTitle;
+      title.textContent = info.title || info.description.slice(0, 96) || cardDialog.dataset.defaultTitle;
       meta.replaceChildren();
       tags.replaceChildren();
       item.card.querySelectorAll('.card-meta > *').forEach(node => meta.appendChild(node.cloneNode(true)));
@@ -555,7 +631,7 @@
       if (!active) return;
       resetSharing();
       if (hosted && location.hash === '#post-' + encodeURIComponent(active.info.postId)) {
-        if (pushed) history.back();
+        if (pushed || history.state?.webbyListEntry) history.back();
         else history.replaceState(history.state, '', pageUrl);
       }
       pushed = false;
@@ -564,7 +640,7 @@
       list.replaceChildren();
       active = null;
       unlockScroll();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (opener?.isConnected) (opener.querySelector('.card-open') || opener).focus({ preventScroll: true });
       opener = null;
     }
 
@@ -575,7 +651,7 @@
     }
 
     function activateCard(event) {
-      if (event.defaultPrevented || active || !event.target.closest || event.target.closest('a, button')) return;
+      if (event.defaultPrevented || active || !event.target.closest || event.target.closest('a, button:not(.card-open)')) return;
       const item = byCard.get(event.target.closest('[data-webby-card]'));
       if (!item) return;
       event.preventDefault();
@@ -863,6 +939,6 @@
     if (e.target && e.target.tagName === 'IMG') e.preventDefault();
   });
   document.addEventListener('touchstart', function(e){
-    if (e.target && e.target.tagName === 'IMG') e.preventDefault();
+    if (e.target && e.target.tagName === 'IMG' && !e.target.closest('a')) e.preventDefault();
   }, { passive: false });
 })();

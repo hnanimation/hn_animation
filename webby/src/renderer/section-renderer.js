@@ -135,9 +135,10 @@ function renderItems(items, resolveMedia, options = {}) {
             : '';
 
           const author = resolveAuthor(item, options);
+          const creatorId = author.admin ? options.creatorIds?.get(item.authorId) || '' : 'owner';
           const resolveAvatar = author.admin ? options.adminResolver : null;
           const authorImageSrc = author.name && author.image
-            ? resolveAvatar?.(author.image) || resolveMedia?.(author.image) || ''
+            ? (author.admin ? resolveAvatar?.(author.image) : options.logoUrl) || resolveMedia?.(author.image) || ''
             : '';
 
           let avatarHtml = '';
@@ -169,6 +170,7 @@ function renderItems(items, resolveMedia, options = {}) {
           data-description="${escapeHtml(item.description || '')}"
           data-tags="${escapeHtml(tags.join(','))}"
           data-date="${escapeHtml(dateStr)}"
+          data-creator-id="${escapeHtml(creatorId)}"
           data-author="${escapeHtml(author.name)}"
           data-author-image="${escapeHtml(authorImageSrc)}">
           ${mediaHtml ? `<div class="card-media">${mediaHtml}</div>` : ''}

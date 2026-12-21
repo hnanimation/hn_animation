@@ -67,7 +67,11 @@ function saveButton(entry) {
       const adding = !personalList('bookmarks').some(item => libraryKey(item) === button.dataset.key);
       const card = button.closest('.web-card');
       entry.kind = card.dataset.type || entry.kind;
-      changeEntry('bookmarks', entry, adding, card.querySelector('.web-card-thumb img'));
+      changeEntry('bookmarks', entry, adding, card.querySelector('.web-card-thumb img'), entry.source ? {
+        logo: card.querySelector('.wb-site-link img'),
+        avatar: card.querySelector('.wb-publisher-link img'),
+        creator: entry.creator_id || entry.creator
+      } : null);
       message(adding ? 'تم الحفظ في المفضلة' : 'أُزيل من المحفوظات');
     } catch (error) { message(error.message); }
   };

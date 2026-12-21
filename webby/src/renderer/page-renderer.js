@@ -1317,8 +1317,31 @@ img {
 }
 
 /* اسمح بالنقر داخل البطاقة (لأن الصورة نفسها لا تستقبل pointer) */
-.card {
-  pointer-events: auto;
+.card, .wcm-choice { position: relative; isolation: isolate; }
+.wcm-choice-open { display: block; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.card-open {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
+  border: 0; border-radius: inherit; padding: 0; background: transparent; cursor: pointer;
+}
+a.site-home-link, a.card-author { text-decoration: none; }
+a.site-home-link { color: inherit; }
+a.card-author { z-index: 2; min-height: 28px; }
+a.card-author img, a.site-home-link img { pointer-events: auto; }
+a.card-author:hover .author-name, .site-home-link:hover bdi { text-decoration: underline; }
+a.card-author:focus-visible, .site-home-link:focus-visible, .card-open:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+.wcm-location a.site-home-link {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 36px;
+}
+.wcm-location .site-logo {
+  position: static; width: 29px; height: 29px; flex: none; font-size: 14px; border-width: 1px;
+}
+.wcm-caption a.card-author { opacity: 1; color: var(--author); align-self: flex-start; }
+.wcm-caption .card-author-avatar { width: 22px; height: 22px; }
+@media (max-width: 620px) {
+  .wcm-section { display: none; }
+  .wcm-location a.site-home-link { gap: 5px; font-size: 14px; }
 }
 
 @media (max-width: 1100px) {
