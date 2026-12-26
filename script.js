@@ -224,11 +224,15 @@
     } catch { throw new Error('تعذّر حفظ الاختيار في هذا المتصفح.'); }
     visit = null;
     try { sessionStorage.removeItem(visitKey); } catch {}
+    const previous = home;
     pinned = chosen;
     home = chosen || here;
     if (home !== here && invite) dismissInstall();
     rememberTab();
     render();
+    if (app && (home !== previous || chosen === here)) {
+      window.dispatchEvent(new CustomEvent('webby:home-changed', { detail: { previous, home, here } }));
+    }
   }
 
   function visitHomeView(view) {

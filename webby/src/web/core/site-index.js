@@ -1,5 +1,6 @@
 // Device index for public WDDP data. Never pass the handle, catalog or
 // directory to the project serializer, publication bundle or account sync.
+import { readerHome } from '../../core/site-home.js';
 import { checkItems, siteRoot, SourceError } from '../safety/local-checks.js';
 import { MAX_SITES, MAX_FOLDER_SITES, byTime, validAddress, validKey, publicRecord, records,
   clearDirectoryCache, readJson, writeJson, invalid, problem } from './index-records.js';
@@ -151,7 +152,17 @@ async function diskCatalog(folder, index, address, next) {
   if (next) index.catalogs.push({ address, slot: item.slot, updated: next.updated });
 }
 
+export function visitingSite() {
+  return !!readerHome && readerHome.home !== readerHome.here;
+}
+
+function requirePrimary() {
+  if (visitingSite()) throw problem('يمكن ربط مجلد الفهرس من موقعك الأساسي فقط.');
+}
+
 async function readBinding() {
+  // Preserve a prior binding but leave it inactive during a guest visit.
+  if (visitingSite()) return null;
   return transaction('folders', false, store => store.get(scope));
 }
 
@@ -250,8 +261,9 @@ export function readSource(address) {
 
 // Point edits do not enumerate the object store. Only an insertion needs
 // the count and potentially the oldest key from its existing time index.
-function browserPoint(address, edit, signal) {
-  return transaction('sources', true, store => {
+async function browserPoint(address, edit, signal) {
+  let resized = false;
+  await transaction('sources', true, store => {
     const request = store.get(address);
     request.onsuccess = () => {
       if (signal?.aborted) { store.transaction.abort(); return; }
@@ -260,6 +272,7 @@ function browserPoint(address, edit, signal) {
       edit(rows);
       const row = rows.get(address);
       if (row === previous) return;
+      resized = !!row !== !!previous;
       if (!row) { store.delete(address); return; }
       store.put(publicRecord(row));
       if (previous) return;
@@ -271,6 +284,7 @@ function browserPoint(address, edit, signal) {
       };
     };
   });
+  if (resized) window.dispatchEvent(new Event('webby:index-size'));
 }
 
 export function changeSources(change, signal, progress, selection = {}) {
@@ -279,6 +293,7 @@ export function changeSources(change, signal, progress, selection = {}) {
     progress?.(index.progress);
   }, async () => {
     if (selection.address) return browserPoint(selection.address, change, signal);
+    let resized = false;
     // Do not materialize up to 128 large post indexes for a map scan.
     // Keep full rows only for the selected sites, and just the eviction
     // metadata for all others, in the same IndexedDB transaction.
@@ -301,6 +316,7 @@ export function changeSources(change, signal, progress, selection = {}) {
         change(rows);
         if (untouched.some(row => rows.has(row.address))) { store.transaction.abort(); return; }
         const keep = [...untouched, ...rows.values()].sort(byTime).slice(-MAX_SITES);
+        resized = keep.length !== previous.size;
         for (const row of keep) {
           if (previous.get(row.address) !== row) store.put(publicRecord(row));
           previous.delete(row.address);
@@ -309,6 +325,7 @@ export function changeSources(change, signal, progress, selection = {}) {
       };
     });
     signal?.throwIfAborted();
+    if (resized) window.dispatchEvent(new Event('webby:index-size'));
     updateProgress(progress);
   }, signal);
 }
@@ -391,11 +408,21 @@ async function initialize(folder) {
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('webby-index:' + scope) : null;
 function changed() { clearDirectoryCache(); window.dispatchEvent(new Event('webby:index-changed')); }
 channel?.addEventListener('message', changed);
+window.addEventListener('webby:home-changed', ({ detail }) => {
+  if (detail.previous !== detail.home) changed();
+});
 
 async function setBinding(binding) {
+  requirePrimary();
   await transaction('folders', true, store => binding ? store.put(binding, scope) : store.delete(scope));
   changed();
   channel?.postMessage('refresh');
+}
+
+// Count without reading individual records or checking folder permissions.
+export async function browserIndexUsage() {
+  if (visitingSite() || typeof window.showDirectoryPicker !== 'function' || await readBinding()) return null;
+  return { count: await transaction('sources', false, store => store.count()), capacity: MAX_SITES };
 }
 
 export async function indexStatus() {
@@ -417,11 +444,14 @@ export async function indexStatus() {
   return state;
 }
 
-export async function chooseIndex() {
+export async function chooseIndex({ existingOnly = false } = {}) {
+  requirePrimary();
   const folder = await window.showDirectoryPicker({ id: 'webby-index', ...permission });
   await checkPermission(folder);
   await locked(async () => {
     const file = await findFile(folder, MASTER);
+    requirePrimary();
+    if (!file && existingOnly) throw problem('لم نجد فهرس Webby في هذا المجلد. اختر مجلد الفهرس السابق.');
     if (!file) return setBinding(await initialize(folder));
     const index = validateIndex(await readJson(file, MASTER_LIMIT), null, true);
     const binding = index.version === 1 ? await upgradeIndex(folder, file, index.id) : { folder, id: index.id };

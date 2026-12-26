@@ -7,6 +7,7 @@ import { isGuest, requestAtHome } from '../../core/library.js';
 import { addPostActions } from './save-actions.js';
 import { previewLookup } from '../core/post-index.js';
 import { publicAddress } from '../../core/site-map.js';
+import { automaticEnabled, setAutomatic, manualDiscovery, autoPreference } from '../core/auto-discovery.js';
 import { discoverMap } from '../core/site-discovery.js';
 import { discoverAnnouncements, hasMoreAnnouncements } from '../core/site-announcements.js';
 
@@ -188,10 +189,14 @@ export function initWebbySites(root, resumeFeed) {
   panel.innerHTML = `
     <div class="wb-sites-tools">
       <div class="wb-map-start" hidden>
+        <div class="wb-auto-setting" hidden>
+          <label><input type="checkbox" aria-describedby="wb-auto-help"> اكتشاف تلقائي عند فتح Web</label>
+          <p id="wb-auto-help">يفحص روابط الخريطة وإعلانات GitHub وMastodon على دفعات محدودة دون متابعة تلقائية. يمكنك إيقافه والاحتفاظ بالمصادر المكتشفة.</p>
+        </div>
         <button type="button" data-action="map">اكتشف من خريطة الموقع</button>
         <button type="button" data-action="announcements" aria-describedby="wb-announcement-help">اكتشف بالبصمة</button>
         <p id="wb-announcement-help">يبحث زر البصمة في GitHub وMastodon عن مواقع معلنة خارج الخريطة.
-          كل ضغطة تفحص دفعة واحدة. تظهر الخلاصات في Web على دفعات دون اشتراك.</p>
+          كل ضغطة تفحص دفعة واحدة دون اشتراك.</p>
       </div>
       <div class="wb-sites-row" hidden>
         <select aria-label="المواقع المضافة"></select>
@@ -246,13 +251,27 @@ export function initWebbySites(root, resumeFeed) {
   const find = selector => panel.querySelector(selector);
   const button = action => find('[data-action="' + action + '"]');
   const row = find('.wb-sites-row'), picker = find('select');
-  const form = find('form'), input = find('input');
+  const form = find('form'), input = find('#wb-sites-url');
   const status = find('[role=status]'), note = find('.wb-sites-note'), link = find('a');
   const grid = find('.wb-site-posts'), pages = find('.wb-sites-pages');
   const filters = find('.wb-post-filters'), summary = find('.wb-post-summary');
   const publisher = find('.wb-publisher'), changes = find('.wb-post-changes');
   const directory = find('.wb-directory'), sources = directory.querySelector('select');
   const mapStart = find('.wb-map-start'), origin = find('.wb-map-origin');
+  const autoSetting = find('.wb-auto-setting');
+  const automatic = autoSetting.querySelector('input');
+  autoSetting.hidden = !publicAddress(readerHome?.here) || !document.head.hasAttribute('data-webby-site');
+  automatic.checked = automaticEnabled();
+  automatic.onchange = () => {
+    try { setAutomatic(automatic.checked); }
+    catch {
+      automatic.checked = automaticEnabled();
+      status.textContent = 'تعذّر حفظ خيار الاكتشاف على هذا الجهاز.';
+    }
+  };
+  window.addEventListener('storage', event => {
+    if (!event.key || event.key === autoPreference) automatic.checked = automaticEnabled();
+  });
   let records = [], listing = 0;
   let selected = '', current = null, loading = null, previews = null, page = 0;
 
@@ -393,6 +412,7 @@ export function initWebbySites(root, resumeFeed) {
 
   let pickerRequest = 0;
   function updatePicker() {
+    automatic.checked = automaticEnabled();
     const request = ++pickerRequest;
     hasMoreAnnouncements().catch(() => false).then(more => {
       if (request === pickerRequest) button('announcements').textContent = more ? 'متابعة الاكتشاف بالبصمة' : 'اكتشف بالبصمة';
@@ -522,6 +542,7 @@ export function initWebbySites(root, resumeFeed) {
     try {
       const options = { signal, confirmWarning };
       if (method === 'map' || method === 'announcements') {
+        manualDiscovery();
         const external = method === 'announcements';
         updatePicker();
         directory.open = false;

@@ -423,6 +423,7 @@ export const WEBBY_FILES = [
   'src/web/core/index-records.js',
   'src/web/core/post-index.js',
   'src/web/core/site-discovery.js',
+  'src/web/core/auto-discovery.js',
   'src/web/core/site-announcements.js',
   'src/web/ui/webby-sites.js',
   'src/web/ui/library.js',

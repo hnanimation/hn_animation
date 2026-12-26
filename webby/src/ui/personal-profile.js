@@ -127,7 +127,7 @@ export async function importProfile(home, transferring = false) {
   const summary = 'بصمة من ' + displayAddress(profile.from) + ' بتاريخ ' + new Date(profile.savedAt).toLocaleString('ar') +
     ' · اهتمامات ' + data.search_history_web.length + ' · اشتراكات ' + data.subscriptions.length +
     ' · مفضلة ' + data.bookmarks.length + '. تُدمج القوائم ضمن حدود السجل وتُطبّق تفضيلات الملف. ' +
-    'سيصبح ' + displayAddress(home.here) + ' موقعك الأساسي. عند فتح Web تُستخدم اهتماماتك للبحث لدى المصادر المفعّلة.';
+    'سيصبح ' + displayAddress(home.here) + ' موقعك الأساسي. مجلد الفهرس يحتاج إلى ربط منفصل. عند فتح Web تُستخدم اهتماماتك للبحث لدى المصادر المفعّلة.';
   if (!await showConfirm(summary, 'دمج البصمة واعتماد الموقع')) return;
   restoreProfile(profile, home);
   if (transferring && profile.transferId && profile.to === home.here && profile.from !== home.here &&
@@ -143,7 +143,7 @@ export async function importProfile(home, transferring = false) {
 export async function changeHome(home, target, dirty) {
   if (target === home.here) {
     if (home.home !== home.here && new URL(home.home).origin !== location.origin) {
-      const action = await showSelect('بياناتك موجودة في الأساسي السابق. يمكنك استعادتها هنا من نسخة محفوظة.', [
+      const action = await showSelect('استعد بصمتك من نسخة محفوظة أو تابع دونها. بعد اعتماد هذا الموقع يمكنك ربط مجلد الفهرس السابق من Web بإذن منفصل.', [
         {value:'restore', label:'استعادة بصمتي واعتماد هذا الموقع'},
         {value:'back', label:'العودة للأساسي لحفظ بصمتي أولًا'},
         {value:'only', label:'اعتماد هذا الموقع دون نقل'}
@@ -160,7 +160,7 @@ export async function changeHome(home, target, dirty) {
     return;
   }
   const action = await showSelect('تغيير الأساسي إلى ' + displayAddress(target) +
-    ' · لنقل بصمتك احفظ نسخة هنا ثم اخترها في الموقع الجديد. ' + privacy, [
+    ' · لنقل بصمتك احفظ نسخة هنا ثم اخترها في الموقع الجديد. يمكنك ربط فهرسك السابق من Web هناك بإذن منفصل. ' + privacy, [
     ...saveOptions(), {value:'only', label:'تغيير الأساسي دون نقل البصمة'}
   ]);
   if (!action) return;

@@ -1,9 +1,104 @@
 // src/web/ui/web-settings.js
 
 import { getUserData, updateUserData } from '../../core/user-data.js';
-import { chooseIndex, disconnectIndex, expandIndex, indexStatus, renewIndex } from '../core/site-index.js';
+import { readerHome } from '../../core/site-home.js';
+import { browserIndexUsage, chooseIndex, disconnectIndex, expandIndex, indexStatus, renewIndex, visitingSite } from '../core/site-index.js';
 
 let modalEl = null;
+
+const inviteKey = here => 'webby.index.invite.v1:' + here;
+// A profile transfer can reload the reader or return via the old site.
+// Only a local hint survives that trip, never the directory handle.
+window.addEventListener('webby:home-changed', ({ detail: { here, home } }) => {
+  try {
+    if (home === here) sessionStorage.setItem(inviteKey(here), 'relink');
+    else sessionStorage.removeItem(inviteKey(here));
+  } catch {}
+  if (modalEl?.open) showIndexStatus();
+});
+
+export function initIndexNotice(root) {
+  if (!readerHome || !document.head.hasAttribute('data-webby-site') ||
+      typeof window.showDirectoryPicker !== 'function') return;
+  const key = inviteKey(readerHome.here);
+  const box = document.createElement('aside');
+  box.className = 'wb-index-invite';
+  box.hidden = true;
+  box.dir = 'rtl';
+  box.innerHTML = '<div aria-live="polite"><strong></strong><span></span></div>' +
+    '<button type="button"></button><button type="button">متابعة في المتصفح</button>';
+  root.querySelector('.web-toolbar').after(box);
+  const [pick, skip] = box.querySelectorAll('button');
+  const message = box.querySelector('span');
+  const active = () => root.classList.contains('active') && !root.classList.contains('wb-sites-open') &&
+    !visitingSite() && !document.hidden;
+  let generation = 0, visible = '', busy = false;
+  function hide() {
+    visible = '';
+    box.hidden = true;
+  }
+  function finish() {
+    ++generation;
+    try {
+      sessionStorage.removeItem(key);
+      localStorage.setItem(key, visible === 'full' ? 'full' : 'seen');
+    } catch {}
+    hide();
+  }
+  async function check() {
+    const run = ++generation;
+    if (!active()) {
+      if (!document.hidden || visitingSite()) hide();
+      return;
+    }
+    if (busy) return;
+    try {
+      const seen = localStorage.getItem(key);
+      const relink = sessionStorage.getItem(key) === 'relink';
+      if (seen === 'full' && !relink && !visible) return;
+      const usage = await browserIndexUsage();
+      if (run !== generation || !active()) return;
+      if (!usage) {
+        sessionStorage.removeItem(key);
+        return hide();
+      }
+      const { count, capacity } = usage;
+      const near = count >= Math.ceil(capacity * 0.9);
+      const mode = relink ? 'relink' : near ? 'full' : 'first';
+      if (visible !== mode && !relink && (seen === 'full' || (seen && !near))) return hide();
+      const title = relink ? 'هل تريد ربط فهرسك السابق بهذا الموقع الأساسي؟' :
+        near ? 'فهرس المتصفح · ' + count + ' من ' + capacity + ' موقعًا' :
+        'احفظ فهرس المواقع على جهازك · حتى 10,000 موقع';
+      box.querySelector('strong').textContent = title;
+      if (visible === mode) return;
+      message.textContent = (relink ? 'اختر مجلد الفهرس السابق وحده. ' :
+        near ? 'عند الامتلاء يحلّ الأحدث مكان الأقدم. ' : 'يتّسع المتصفح لـ ' + capacity + ' موقعًا. ') +
+        'امنح هذا الموقع حق القراءة والكتابة في مجلد خاص بالفهرس فقط إذا كنت تثق به.';
+      pick.textContent = relink ? 'ربط الفهرس السابق' : 'اختيار مجلد الفهرس';
+      visible = mode;
+      box.hidden = false;
+      if (!relink) localStorage.setItem(key, near ? 'full' : 'seen');
+    } catch { hide(); } // A storage failure must not block browsing.
+  }
+  pick.onclick = async () => {
+    if (!active() || busy || !visible) return;
+    busy = pick.disabled = skip.disabled = true;
+    try {
+      await chooseIndex({ existingOnly: visible === 'relink' });
+      finish();
+    } catch (error) {
+      if (error.name !== 'AbortError') message.textContent = error.code === 'index_folder' ?
+        error.message : 'تعذّر ربط المجلد. يمكنك المحاولة مجددًا من إعدادات المصادر.';
+    } finally { busy = pick.disabled = skip.disabled = false; }
+  };
+  skip.onclick = finish;
+  new MutationObserver(check).observe(root, { attributes: true, attributeFilter: ['class'] });
+  for (const event of ['webby:index-size', 'webby:index-changed', 'webby:home-changed', 'pageshow']) {
+    window.addEventListener(event, check);
+  }
+  document.addEventListener('visibilitychange', check);
+  check();
+}
 
 export async function openWebSettings({ addSite } = {}) {
   buildModal();
@@ -184,6 +279,9 @@ function buildModal() {
 let indexRequest = 0;
 async function showIndexStatus() {
   const request = ++indexRequest;
+  const section = modalEl.querySelector('.ws-index');
+  section.hidden = visitingSite();
+  if (section.hidden) return;
   const status = modalEl.querySelector('#ws-index-status');
   const pick = modalEl.querySelector('#ws-index-pick');
   const renew = modalEl.querySelector('#ws-index-renew');
@@ -199,7 +297,9 @@ async function showIndexStatus() {
     renew.textContent = state.upgrade ? 'ترقية الفهرس' : 'تجديد الإذن';
     disconnect.hidden = !state.connected;
     if (!state.connected) {
-      status.textContent = state.supported ? 'التخزين الحالي في المتصفح حتى ' + state.capacity + ' موقعًا. يسري اختيار المجلد فوراً.' :
+      const usage = state.supported && await browserIndexUsage();
+      if (request !== indexRequest) return;
+      status.textContent = usage ? 'فهرس المتصفح · ' + usage.count + ' من ' + usage.capacity + ' موقعًا. يسري اختيار المجلد فورًا.' :
         'يُحفظ الفهرس في المتصفح. اختيار مجلد على الجهاز غير متاح هنا.';
       return;
     }

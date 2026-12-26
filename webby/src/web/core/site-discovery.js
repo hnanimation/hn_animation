@@ -9,9 +9,9 @@ const MAX_SITES = 16;
 const MAX_DEPTH = 2;
 const PARALLEL = 3;
 
-// Start only on user request. Use WDDP descriptors, never arbitrary pages,
-// search connectors, catalog endpoints or the visitor's private links.
-export async function discoverMap(address, { signal, progress } = {}) {
+// Manual scans may branch. The Web feed samples only the local site's
+// direct public links. Neither mode follows arbitrary page links.
+export async function discoverMap(address, { signal, progress, sample } = {}) {
   const root = publicAddress(address);
   // A branch can start on a different site. Never rediscover the reader itself.
   const here = publicAddress(readerHome?.here);
@@ -28,6 +28,9 @@ export async function discoverMap(address, { signal, progress } = {}) {
   // Every destination must still opt in at its own publication address.
   const implicit = previous?.via?.every(isDiscovery);
   const legacy = !implicit && seed.manifest.discovery === undefined && seed.manifest.bundle?.site_urls === undefined;
+  // Legacy domains can be used by an explicit click only. Skipping the
+  // map is not evidence that the reader's previously found links vanished.
+  if (sample && legacy) return { addresses: [], checked: 0, limited: false, failed: 0, unlisted: 0 };
   const listed = seed.manifest.discovery?.listed === true;
   const initial = listed || legacy ? mapLinks(seed.manifest, root) : new Set();
   const maps = new Map([[root, initial]]);
@@ -36,7 +39,8 @@ export async function discoverMap(address, { signal, progress } = {}) {
   if (!listed && !legacy) withdrawn.add(root);
   let level = [root], limited = false, checked = 0;
 
-  for (let depth = 1; depth <= MAX_DEPTH && level.length; depth++) {
+  const depthLimit = sample ? 1 : MAX_DEPTH;
+  for (let depth = 1; depth <= depthLimit && level.length; depth++) {
     const pending = new Map();
     for (const parent of level) {
       for (const url of maps.get(parent)) {
@@ -53,7 +57,9 @@ export async function discoverMap(address, { signal, progress } = {}) {
         pending.get(url).add(parent);
       }
     }
-    const queue = [...pending.keys()];
+    // Keep the entire seed map above for edge reconciliation. A link
+    // outside this batch has not been removed by its publisher.
+    const queue = sample ? sample([...pending.keys()]) : [...pending.keys()];
     level = [];
     for (let i = 0; i < queue.length; i += PARALLEL) {
       signal?.throwIfAborted();
@@ -73,8 +79,10 @@ export async function discoverMap(address, { signal, progress } = {}) {
         const result = entry.value;
         result.name = siteName(result.manifest, url);
         found.set(url, { result, parents: pending.get(url) });
-        maps.set(url, mapLinks(result.manifest, url));
-        level.push(url);
+        if (!sample) {
+          maps.set(url, mapLinks(result.manifest, url));
+          level.push(url);
+        }
       }
       checked += batch.length;
       progress?.(checked);

@@ -106,10 +106,12 @@ async function lookup(index, signal, cursors) {
   }
 }
 
-export async function discoverAnnouncements({ signal, progress } = {}) {
+export async function discoverAnnouncements({ signal, progress, sample } = {}) {
   const started = Date.now();
   const here = publicAddress(readerHome?.here);
-  const cursors = await readProgress();
+  // Automatic discovery samples recent notices only. It must never consume
+  // a manual page, even when a single mediator is unavailable.
+  const cursors = sample ? {} : await readProgress();
   signal?.throwIfAborted();
   const responses = await Promise.allSettled(indexes.map(index => lookup(index, signal, cursors)));
   signal?.throwIfAborted();
@@ -131,7 +133,7 @@ export async function discoverAnnouncements({ signal, progress } = {}) {
   }
 
   const announcements = new Map(), unannounced = new Set(), withdrawn = new Set();
-  const addresses = [...candidates.keys()];
+  const addresses = sample ? sample([...candidates.keys()]) : [...candidates.keys()];
   const unavailableSites = new Set();
   let failed = 0, skipped = 0;
   for (let i = 0; i < addresses.length; i += 3) {
@@ -162,7 +164,7 @@ export async function discoverAnnouncements({ signal, progress } = {}) {
   let limited;
   const newCount = await recordDiscoveryScan({
     announcements, unannounced, withdrawn, unavailableSites, started, signal,
-    progress(current) {
+    progress: sample ? undefined : current => {
       for (const [i, result] of responses.entries()) {
         if (result.status === 'fulfilled') remember(indexes[i], result.value, current);
       }

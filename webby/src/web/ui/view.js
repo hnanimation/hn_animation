@@ -25,7 +25,7 @@ import sepiasearch from '../connectors/sepiasearch.js';
 import cleveland from '../connectors/cleveland.js';
 import met from '../connectors/met.js';
 import bluesky from '../connectors/bluesky.js';
-import { openWebSettings } from './web-settings.js';
+import { openWebSettings, initIndexNotice } from './web-settings.js';
 import { initWebbySites } from './webby-sites.js';
 import { initSiteFeed } from './site-feed.js';
 import { readerHome } from '../../core/site-home.js';
@@ -129,6 +129,7 @@ export function initWebView(el) {
   const previousFeed = readerHome?.resumeFeed || (performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state);
   if (['image', 'video'].includes(previousFeed?.webbyFeedFilter)) S.filter = previousFeed.webbyFeedFilter;
   siteFeed = initSiteFeed(el, gridEl, () => S.filter, updateStatus);
+  initIndexNotice(el);
   el.querySelectorAll('.web-filter-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.filter === S.filter);
     b.append(b.getAttribute('aria-label'));

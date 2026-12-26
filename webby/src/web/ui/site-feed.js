@@ -7,6 +7,9 @@ import { readDiscoveredSite, siteName } from '../core/webby-sites.js';
 import { allowSource } from '../safety/policy-engine.js';
 import { postCard, preview } from './webby-sites.js';
 import { refreshCardSave } from './save-actions.js';
+import {
+  autoDiscover, autoPreference, autoSchedule, automaticEnabled, discoveryDue, setAutomatic
+} from '../core/auto-discovery.js';
 
 // Public posts stay out of the connector pools, history and search cache.
 export function initSiteFeed(root, grid, filter, updateStatus) {
@@ -40,6 +43,102 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
   controls.append(previous, position, next);
   controls.hidden = true;
   note.append(info, controls);
+
+  // Keep discovery separate from the rendering controller. Cancelling a
+  // scan must not destroy cards already read from the local directory.
+  const hosted = !!here && document.head.hasAttribute('data-webby-site');
+  const notice = document.createElement('div');
+  notice.className = 'wb-auto-note';
+  notice.hidden = true;
+  notice.dir = 'rtl';
+  const progress = document.createElement('span');
+  progress.setAttribute('role', 'status');
+  const action = document.createElement('button');
+  action.type = 'button';
+  notice.append(progress, action);
+  grid.before(notice);
+  let timer, scan, waiting, updateWaiting, resumed = back?.webbyFeedTop != null;
+  const manualHint = 'اكتشف مصادر من «مواقع Webby» لعرض منشوراتها هنا.';
+
+  function active() {
+    return root.classList.contains('active') && !root.classList.contains('wb-sites-open') &&
+      isSourceEnabled('webby');
+  }
+
+  function cancelScan() {
+    clearTimeout(timer);
+    timer = null;
+    scan?.abort();
+    scan = null;
+    notice.hidden = true;
+    action.onclick = null;
+    if (info.textContent === manualHint && active()) note.hidden = false;
+  }
+
+  function offerUpdate(removed = false) {
+    if (!active()) return;
+    if (document.hidden) { updateWaiting = true; return; }
+    // Never reorder a feed the user has already scrolled through merely
+    // because more sources arrived. A withdrawal does need immediate revalidation.
+    if (removed || (!grid.scrollTop && !page && !pending)) {
+      refresh();
+    } else {
+      progress.textContent = 'اكتشفنا مواقع أخرى';
+      action.textContent = 'عرض من البداية';
+      action.onclick = () => refresh([]);
+      notice.hidden = false;
+    }
+  }
+
+  function scheduleScan(rows) {
+    if (!hosted || !active()) return;
+    if (resumed) { resumed = false; return; }
+    if (document.hidden || !navigator.onLine) { waiting = true; return; }
+    if (!discoveryDue()) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      if (!active() || !discoveryDue()) return;
+      const job = new AbortController();
+      scan = job;
+      try {
+        const result = await autoDiscover(here, rows, job.signal, stage => {
+          if (!cards.length && controls.hidden && info.textContent === manualHint) note.hidden = true;
+          progress.textContent = stage === 'map' ? 'جارٍ فحص خريطة الموقع…' : 'جارٍ البحث عن إعلانات Webby…';
+          action.textContent = 'إيقاف التلقائي';
+          action.onclick = () => {
+            cancelScan();
+            try {
+              setAutomatic(false);
+              if (!cards.length && !isSourceEnabled('web-external')) {
+                info.textContent = 'أوقفت الاكتشاف التلقائي. يمكنك تفعيله من «مواقع Webby».';
+                note.hidden = false;
+              }
+            } catch { info.textContent = 'توقفت الجولة. تعذّر حفظ الخيار.'; note.hidden = false; }
+          };
+          notice.hidden = false;
+        });
+        if (job.signal.aborted || !result || !active()) return;
+        notice.hidden = true;
+        scan = null;
+        if (result.removed || result.added) offerUpdate(result.removed);
+        else if (result.empty && !isSourceEnabled('web-external')) {
+          info.textContent = result.failed ? 'تعذّر إكمال الاكتشاف. يمكنك المحاولة من «مواقع Webby».' :
+            'لم تظهر مواقع أخرى في هذه الدفعة. يمكنك متابعة الاكتشاف من «مواقع Webby».';
+          note.hidden = false;
+        }
+      } catch (error) {
+        if (job.signal.aborted) return;
+        notice.hidden = true;
+        if (error.code === 'index_folder' || !isSourceEnabled('web-external')) {
+          info.textContent = error.code === 'index_folder' ? error.message :
+            'توقّف الاكتشاف التلقائي. يمكنك مراجعة «مواقع Webby».';
+          note.hidden = false;
+        }
+      } finally {
+        if (scan === job) scan = null;
+      }
+    }, 1200);
+  }
 
   function pageButton(label, step) {
     const button = document.createElement('button');
@@ -143,6 +242,8 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
   }
 
   async function refresh(discovered, messages = [], step = 0) {
+    cancelScan();
+    waiting = updateWaiting = false;
     if (!isSourceEnabled('webby')) {
       generation++;
       clear();
@@ -180,9 +281,10 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
       report(0, 0);
       if (!isSourceEnabled('web-external')) {
         note.hidden = false;
-        info.textContent = 'اكتشف مصادر من «مواقع Webby» لعرض منشوراتها هنا.';
+        info.textContent = manualHint;
       }
       if (hadCards) updateStatus();
+      if (!discovered && !step) scheduleScan(rows);
       return;
     }
     const sites = sources.filter(r => !r.blocked && !r.disabled && r.methods.feed &&
@@ -263,16 +365,34 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
     if (failed) summary.push('تعذّرت قراءة ' + failed);
     info.textContent = summary.concat(messages).join(' · ');
     note.hidden = controls.hidden && !info.textContent;
+    if (!discovered && !step) scheduleScan(rows);
   }
 
   new MutationObserver(() => {
     if (!root.classList.contains('active') || root.classList.contains('wb-sites-open')) {
       generation++;
+      cancelScan();
       if (pending) clear();
       else controller?.abort();
     }
   }).observe(root, { attributes: true, attributeFilter: ['class'] });
 
+  function connectivityChanged() {
+    if (!hosted) return;
+    if (document.hidden || !navigator.onLine) {
+      if (scan || timer) { waiting = true; cancelScan(); }
+    } else if (active() && updateWaiting) {
+      updateWaiting = false;
+      offerUpdate();
+    } else if (waiting && active()) {
+      waiting = false;
+      if (!pending && discoveryDue()) refresh();
+    }
+  }
+  document.addEventListener('visibilitychange', connectivityChanged);
+  window.addEventListener('offline', connectivityChanged);
+  window.addEventListener('online', connectivityChanged);
+  window.addEventListener('pagehide', cancelScan);
   window.addEventListener('webby:index-changed', () => {
     generation++;
     restore = null;
@@ -285,6 +405,15 @@ export function initSiteFeed(root, grid, filter, updateStatus) {
     refresh();
   });
   window.addEventListener('storage', event => {
+    if (event.key === autoPreference && hosted) {
+      if (!automaticEnabled()) cancelScan();
+      else if (active() && !document.hidden && !pending && !grid.scrollTop) refresh();
+    }
+    if (event.key === autoSchedule && event.newValue && hosted && active()) {
+      let change;
+      try { change = JSON.parse(event.newValue); } catch { return; }
+      if (change?.changed) offerUpdate(change.removed);
+    }
     if (!event.key || event.key === 'webby_user_data_v1') {
       if (root.classList.contains('active')) refresh();
       else { generation++; clear(); }
